@@ -35,6 +35,7 @@ YARDS = ("passing_yards", "rushing_yards", "receiving_yards")
 TDS = ("rushing_tds", "receiving_tds")
 STATS = YARDS + TDS
 MIN_PRIOR = 8
+RECENT_WEEKS = 3       # S5 eligibility: played within the last 3 weeks of data
 MIN_LINE = {"passing_yards": 150.5, "rushing_yards": 20.5, "receiving_yards": 20.5}
 POS = {"passing_yards": ("QB",), "rushing_yards": ("RB", "QB"),
        "receiving_yards": ("WR", "TE", "RB"), "rushing_tds": ("RB", "QB"),
@@ -210,3 +211,118 @@ def stacked_features(loc: pd.DataFrame) -> np.ndarray:
 
 def brier(p: np.ndarray, y: np.ndarray) -> float:
     return float(np.mean((p - y) ** 2))
+
+
+# ---------------------------------------------------------------------------------------------
+# S5: price each player's NEXT game with the audited parameters (docs/audit/latest.json).
+# ---------------------------------------------------------------------------------------------
+
+def params_from_audit(audit: dict) -> dict:
+    """{stat: {"params": Params, "disp", "nu", "platt": Platt-like, "label", "gate"}}."""
+    out = {}
+    for row in audit.get("stats", []):
+        p = row["params"]
+        cal = Platt.__new__(Platt)
+        cal.a, cal.b = float(p["platt_a"]), float(p["platt_b"])
+        out[row["stat"]] = {
+            "params": Params(h=float(p["h"]), k=float(p["k"]), beta=float(p["beta"])),
+            "disp": float(p["disp"]) if p.get("disp") is not None else float("nan"),
+            "nu": float(p["nu"]) if p.get("nu") is not None else 4.0,
+            "platt": cal, "label": row.get("label", "experimental"), "gate": row.get("gate"),
+        }
+    return out
+
+
+def ppf(loc_row: pd.Series, stat: str, disp: float, nu: float, probs) -> list[float]:
+    """Inverse CDF of the predictive distribution at `probs` (zero mass included)."""
+    probs = np.atleast_1d(np.asarray(probs, dtype=float))
+    if stat in TDS:
+        lam = max(float(loc_row["lam"]), 1e-6)
+        return [float(v) for v in st.nbinom.ppf(probs, nu, nu / (nu + lam))]
+    mu, pi = float(loc_row["mu"]), float(loc_row["pi"])
+    out = []
+    for q in probs:                                   # zero w.p. 1-pi, else active draw
+        if q <= 1 - pi:
+            out.append(0.0)
+            continue
+        qa = (q - (1 - pi)) / pi
+        v = (st.norm.ppf(qa, mu, disp * mu) if stat == "passing_yards"
+             else st.gamma.ppf(qa, disp, 0, mu / disp))
+        out.append(float(max(v, 0.0)))
+    return out
+
+
+def quantiles20(loc_row: pd.Series, stat: str, disp: float, nu: float) -> list[float]:
+    """20 equal-probability quantiles (one dot = 1 in 20), at (i + 0.5) / 20."""
+    return ppf(loc_row, stat, disp, nu, (np.arange(20) + 0.5) / 20.0)
+
+
+def current_rosters(depth_charts: pd.DataFrame) -> dict:
+    """player_id (gsis) -> team from each team's latest depth-chart snapshot (free, nflverse).
+    Used so a traded player is priced on his CURRENT team, and an unlisted player is not
+    priced at all (S5 review, finding 4)."""
+    d = depth_charts.dropna(subset=["gsis_id", "team"])
+    latest = d[d["dt"] == d.groupby("team")["dt"].transform("max")]
+    return dict(zip(latest["gsis_id"], latest["team"]))
+
+
+def complete_week(weeks: pd.DataFrame, games: pd.DataFrame, season: int) -> int | None:
+    """Last week of `season` whose every played game has player stats (S5 review, finding 2).
+    The current-season release can hold a partial week while nflverse is still updating."""
+    w = weeks[(weeks.season == season)]
+    team_col = "recent_team" if "recent_team" in w.columns else "team"
+    last = None
+    for wk in sorted(w.week.unique()):
+        g = games[(games.season == season) & (games.week == wk) & games.home_score.notna()]
+        played = set(g.home_team) | set(g.away_team)
+        have = set(w[w.week == wk][team_col])
+        if not played:
+            continue                                  # no recorded games that week: no evidence
+        if played <= have:
+            last = int(wk)
+        else:
+            break                                     # first incomplete week: stop here
+    return last
+
+
+def price_next_games(weeks: pd.DataFrame, implied: pd.DataFrame, next_games: pd.DataFrame,
+                     stat: str, cfg: dict, roster: dict | None = None) -> pd.DataFrame:
+    """One row per eligible player on a team in `next_games`, priced for that game only.
+
+    A placeholder row (y unknown) is appended per player at the next game, so `features`
+    builds its predictors from prior games only, exactly as in the audited evaluation.
+    """
+    hist = frame(weeks, implied, stat)
+    teams = pd.concat([
+        next_games[["season", "week", "home_team", "away_team", "gameday"]]
+        .rename(columns={"home_team": "team", "away_team": "opponent"}),
+        next_games[["season", "week", "away_team", "home_team", "gameday"]]
+        .rename(columns={"away_team": "team", "home_team": "opponent"}),
+    ], ignore_index=True)
+    last = hist.sort_values(["season", "week"]).groupby("player_id").tail(1)
+    # Active players only: a game this season within the last RECENT_WEEKS weeks of data.
+    # (Without this, a player whose final career game was for a slate team gets priced:
+    # the 2026-12-01 sanity check caught a retired 2007 player.)
+    season = int(next_games["season"].max())
+    cur = hist[hist.season == season]
+    if cur.empty:
+        return hist.iloc[0:0]
+    latest = int(cur.week.max())
+    last = last[(last.season == season) & (last.week > latest - RECENT_WEEKS)]
+    if roster is not None:                            # current team; unlisted -> not priced
+        last = last[last.player_id.isin(roster)].copy()
+        last["team"] = last.player_id.map(roster)
+    nxt = last[["player_id", "position", "team"]].merge(teams, on="team", how="inner")
+    nxt = nxt.merge(implied, on=["season", "week", "team"], how="left")
+    nxt["y"] = np.nan
+    both = pd.concat([hist, nxt[hist.columns.intersection(nxt.columns)]], ignore_index=True)
+    both = both.sort_values(["player_id", "season", "week"]).reset_index(drop=True)
+    feat = features(both, cfg["params"].h, stat in TDS)
+    loc = location(feat, stat, cfg["params"])
+    loc = loc[loc.y.isna()].copy()                   # the next game only
+    if loc.empty:
+        return loc
+    raw = p_over(loc, stat, cfg["disp"], cfg["nu"])
+    loc["p_over"] = cfg["platt"](raw)
+    loc["q20"] = [quantiles20(r, stat, cfg["disp"], cfg["nu"]) for _, r in loc.iterrows()]
+    return loc.merge(nxt[["player_id", "opponent", "gameday"]], on="player_id", how="left")
