@@ -176,6 +176,27 @@ def test_key_loader_rejects_bad_material_without_echoing_it(monkeypatch):
     assert signing.load_private_key("PROPDESK_TEST_KEY") is None
 
 
+def _test_vector_key():
+    """PUBLIC test-vector key: seed = SHA-256 of a fixed published string. Test-only; the app
+    never trusts it in Release builds. Anyone can rebuild it, which is the point."""
+    import hashlib
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    return Ed25519PrivateKey.from_private_bytes(
+        hashlib.sha256(b"propdesk-public-test-vector-v1").digest())
+
+
+def test_signed_golden_fixture_verifies_with_the_test_vector_key():
+    import pathlib
+
+    from ios.backend import signing
+    env = json.loads((pathlib.Path(__file__).parent / "fixtures" /
+                      "snapshot_golden_signed.json").read_text())
+    key = _test_vector_key()
+    payload = signing.verify_envelope(env, {signing.key_id(key): signing.public_raw(key)})
+    assert payload["schema_version"] == "2.0" and len(payload["props"]) == 3
+
+
 if __name__ == "__main__":   # regenerate the golden fixture deliberately
     import pathlib
     out = pathlib.Path(__file__).parent / "fixtures" / "snapshot_golden.json"
@@ -183,3 +204,7 @@ if __name__ == "__main__":   # regenerate the golden fixture deliberately
     out.write_text(json.dumps(_golden_payload(), indent=1, sort_keys=True, ensure_ascii=False)
                    + "\n")
     print("wrote", out)
+    signed = out.parent / "snapshot_golden_signed.json"   # what the Swift tests verify
+    signed.write_text(json.dumps(ss.make_envelope(_golden_payload(), _test_vector_key(), False),
+                                 indent=1) + "\n")
+    print("wrote", signed)

@@ -30,7 +30,7 @@ final class PropDeskUITests: XCTestCase {
         firstRow.tap()
         snap(app, "02-detail-\(label)")
         app.navigationBars.buttons.firstMatch.tap()
-        let gear = app.navigationBars.buttons["gearshape"]
+        let gear = app.navigationBars.buttons["Settings and method"]
         if gear.waitForExistence(timeout: 3) {
             gear.tap()
             snap(app, "03-settings-\(label)")
