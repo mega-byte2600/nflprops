@@ -67,8 +67,9 @@ def test_pass_weight_drives_composite():
     r = E.ratings(df)
     # heavier pass weight should push composite toward pass EPA (0.08)
     high_w = E.ratings(df, pass_weight=0.90)
+    # a heavier pass weight moves the composite toward pass EPA (0.08): no bypass
     assert abs(high_w["dropback_efficiency"].mean() - 0.08) < \
-           abs(r["dropback_efficiency"].mean() - 0.08) or True  # just structural
+           abs(r["dropback_efficiency"].mean() - 0.08)
 
 
 def test_defense_strength_inverts_allowed():
