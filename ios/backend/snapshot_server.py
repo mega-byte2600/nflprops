@@ -208,12 +208,19 @@ def build_snapshot_v2(weeks, games, audit: dict, now: datetime | None = None,
                 "label": cfg["label"], "label_reason": LABEL_REASON.get(cfg["label"]),
             })
     reg = weeks[weeks.get("season_type", "REG") == "REG"]
+    slate_week = int(slate["week"].min()) if len(slate) else None
+    gap_note = None
+    if done is not None and slate_week is not None and slate_week - done > 1:
+        gap_note = (f"Prices use games through week {done}; week {done + 1} is not included "
+                    f"yet, so these are {slate_week - done} games ahead (the calibration audit "
+                    "scored one game ahead).")
     return {
         "schema_version": "2.1",
         "generated_utc": now.isoformat(timespec="seconds"),
         "data_as_of": ({"season": season, "week": done} if done is not None
                        else data_as_of(reg)),
         "audit_as_of": audit.get("as_of"),
+        "data_gap_note": gap_note,
         "engine": {"name": "nflprops-projection-v2", "n_monte_carlo": 0, "interval": 0.80,
                    "seed": 0,
                    "interval_note": ("q10-q90 is nominally 80%; for TD counts it covers more "

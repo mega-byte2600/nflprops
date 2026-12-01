@@ -18,6 +18,10 @@ struct SettingsView: View {
                 if let p = store.payload {
                     LabeledContent("Data through", value: "\(p.dataAsOf.season) week \(p.dataAsOf.week)")
                     LabeledContent("Snapshot", value: p.generatedUtc)
+                    if let gap = p.dataGapNote {
+                        Text(gap).font(.footnote).foregroundColor(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if let audit = p.auditAsOf {
                         LabeledContent("Calibration audit", value: audit)
                     }
