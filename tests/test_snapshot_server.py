@@ -1,5 +1,7 @@
 """Tests for the iOS backend snapshot server (honest keyless prop pricing)."""
 
+import json
+
 import pandas as pd
 
 from ios.backend import snapshot_server as ss
@@ -32,20 +34,67 @@ def _small_stats(n=240, seed=0):
 
 def test_build_snapshot_prices_props():
     df = _small_stats()
-    spec = []
-    for idx in range(6):
-        spec.append((f"WR{idx}", "receiving_yards", 60.0))
+    spec = [(f"WR{idx}", "receiving_yards", 60.0) for idx in range(6)]
     snap = ss.build_snapshot(df, specs=spec, n=2000)
-    assert snap["schema_version"] == "1.0"
+    assert snap["schema_version"] == "2.0"
     assert len(snap["props"]) > 0
     p = snap["props"][0]
-    assert {"player", "p_over", "mean", "median", "ci_low", "ci_high",
-            "edge", "kelly_stake"} <= set(p.keys())
+    assert {"player", "stat", "line", "line_source", "line_as_of", "p_over", "mean", "median",
+            "q10", "q90", "quantiles20", "edge", "label"} <= set(p)
     assert 0.0 <= p["p_over"] <= 1.0
-    assert p["ci_low"] <= p["ci_high"]
-    # honest framing present
-    assert "honesty" in snap
-    assert snap["honesty"]  # non-empty honest statement
+    assert p["q10"] <= p["median"] <= p["q90"]
+    assert len(p["quantiles20"]) == 20 and p["quantiles20"] == sorted(p["quantiles20"])
+    assert snap["honesty"] and snap["attribution"].startswith("Data: nflverse")
+    assert snap["data_as_of"] == {"season": 2023, "week": 17}
+
+
+def test_lines_are_illustrative_and_never_carry_an_edge():
+    df = _small_stats()
+    snap = ss.build_snapshot(df, specs=[("WR0", "receiving_yards"), ("RB6", "rushing_tds")],
+                             n=2000)
+    by = {(p["player"], p["stat"]): p for p in snap["props"]}
+    yards = by[("WR0", "receiving_yards")]
+    assert yards["line_source"].startswith("illustrative:")
+    assert yards["line"] % 1 == 0.5                       # book-style half point
+    assert by[("RB6", "rushing_tds")]["line"] == 0.5
+    for p in snap["props"]:
+        assert p["edge"] is None                          # ADR-0004: no market, no edge
+        assert p["label"] == "experimental"               # v1 engine until S5
+
+
+def test_golden_snapshot_is_stable():
+    """The Python<->Swift contract fixture (snapshot-contract). Regenerate deliberately with
+    `python -m tests.test_snapshot_server` and review the diff if the schema changes."""
+    import pathlib
+    golden = pathlib.Path(__file__).parent / "fixtures" / "snapshot_golden.json"
+    _assert_contract_equal(json.loads(golden.read_text()), _golden_payload())
+
+
+def _assert_contract_equal(want, got, path="$"):
+    """Exact on keys, strings, types and lengths; numbers within a tight tolerance (fits can
+    differ in the last digit across SciPy versions; the contract is the shape)."""
+    import pytest
+    if isinstance(want, dict):
+        assert isinstance(got, dict) and set(want) == set(got), path
+        for k in want:
+            _assert_contract_equal(want[k], got[k], f"{path}.{k}")
+    elif isinstance(want, list):
+        assert isinstance(got, list) and len(want) == len(got), path
+        for i, (w, g) in enumerate(zip(want, got)):
+            _assert_contract_equal(w, g, f"{path}[{i}]")
+    elif isinstance(want, bool) or want is None or isinstance(want, str):
+        assert want == got, path
+    else:
+        assert got == pytest.approx(want, rel=0.02, abs=0.02), path
+
+
+def _golden_payload():
+    from datetime import datetime, timezone
+    df = _small_stats()
+    return ss.build_snapshot(df, specs=[("WR0", "receiving_yards"), ("RB6", "rushing_yards"),
+                                        ("RB6", "rushing_tds")],
+                             n=4000, seed=7, now=datetime(2026, 12, 1, tzinfo=timezone.utc),
+                             audit={"as_of": "2026-11-27"})
 
 
 def test_snapshot_skips_unresolved_player_silently():
@@ -125,3 +174,12 @@ def test_key_loader_rejects_bad_material_without_echoing_it(monkeypatch):
     assert "not-base64-secret-value" not in str(exc.value)
     monkeypatch.delenv("PROPDESK_TEST_KEY")
     assert signing.load_private_key("PROPDESK_TEST_KEY") is None
+
+
+if __name__ == "__main__":   # regenerate the golden fixture deliberately
+    import pathlib
+    out = pathlib.Path(__file__).parent / "fixtures" / "snapshot_golden.json"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(json.dumps(_golden_payload(), indent=1, sort_keys=True, ensure_ascii=False)
+                   + "\n")
+    print("wrote", out)
