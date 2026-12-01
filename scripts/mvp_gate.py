@@ -70,7 +70,8 @@ def checks() -> list[dict]:
         all(k in snap for k in ("line_source", "line_as_of", "q10", "q90")))
     add("B2", "golden snapshot fixture", (ROOT / "tests/fixtures/snapshot_golden.json").exists())
     add("S5", "snapshot uses projection v2 and flags failing stats experimental",
-        "projection" in snap and "experimental" in snap)
+        ("from nflprops import projection" in snap or "nflprops.projection" in snap)
+        and "experimental" in snap)
 
     proj = _read("ios/PropDesk/project.yml")
     add("I1", "project.yml declares resources", "resources" in proj and "Assets.xcassets" in proj)
