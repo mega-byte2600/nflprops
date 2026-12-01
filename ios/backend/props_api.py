@@ -71,11 +71,9 @@ class SnapshotHandler(BaseHTTPRequestHandler):
         try:
             specs = getattr(self.server, "specs", None)
             if specs:
-                snap = build_snapshot(self.server.stats, specs=specs,
-                                      n=self.server.n, ci=self.server.ci)
+                snap = build_snapshot(self.server.stats, specs=specs, n=self.server.n)
             else:
-                snap = build_snapshot(self.server.stats,
-                                      n=self.server.n, ci=self.server.ci)
+                snap = build_snapshot(self.server.stats, n=self.server.n)
             env = make_envelope(snap, self.server.signing_key, self.server.unsigned)
             self._send(200, json.dumps(env).encode())
         except Exception as exc:  # noqa: BLE001 - must never leak internals to HTTP client
