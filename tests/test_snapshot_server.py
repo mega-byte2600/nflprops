@@ -245,3 +245,61 @@ def test_v2_snapshot_applies_audit_labels_and_never_an_edge():
         assert p["label"] == "modest edge" and p["edge"] is None
         assert p["line_source"].startswith("illustrative:")
         assert p["q10"] <= p["median"] <= p["q90"] and len(p["quantiles20"]) == 20
+
+
+def test_v2_failing_stat_has_null_p_over_and_partial_week_is_not_claimed():
+    """S5 acceptance (MVP_PLAN): a stat that fails the gate has p_over null. A week whose
+    played games lack stats rows is not claimed in data_as_of (review finding 2)."""
+    import numpy as np
+    rows = []
+    for pid, team in (("a", "KC"), ("b", "LV")):
+        for season in (2025, 2026):
+            for w in range(1, 13 if season == 2026 and pid == "a" else 12):  # wk12 partial
+                rows.append({"player_id": pid, "player_display_name": pid.upper(),
+                             "position": "WR", "season": season, "week": w,
+                             "season_type": "REG", "recent_team": team,
+                             "receiving_yards": 40.0 + 5 * (w % 4)})
+    weeks = pd.DataFrame(rows)
+    games = pd.DataFrame({
+        "season": [2026] * 3, "week": [11, 12, 13], "home_team": ["KC"] * 3,
+        "away_team": ["LV"] * 3, "spread_line": [3.0, 2.0, 2.5],
+        "total_line": [44.0, 43.0, 45.5], "gameday": ["2026-11-22", "2026-11-29", "2026-12-06"],
+        "home_score": [20.0, 17.0, np.nan]})
+    audit = {"as_of": "2026-11-27", "stats": [{
+        "stat": "receiving_yards", "label": "experimental", "gate": "FAIL",
+        "params": {"h": 8, "k": 2, "beta": 0.5, "nu": None, "disp": 2.0,
+                   "platt_a": 0.0, "platt_b": 1.0}}]}
+    snap = ss.build_snapshot_v2(weeks, games, audit)
+    assert snap["data_as_of"] == {"season": 2026, "week": 11}
+    assert snap["props"] and all(p["p_over"] is None for p in snap["props"])
+    assert "assumes the player plays" in snap["honesty"]
+
+
+def test_v2_prices_traded_player_on_current_team_and_skips_unlisted():
+    import numpy as np
+    rows = []
+    for pid, team in (("traded", "CLE"), ("cut", "NO")):
+        for season in (2025, 2026):
+            for w in range(1, 12):
+                rows.append({"player_id": pid, "player_display_name": pid,
+                             "position": "WR", "season": season, "week": w,
+                             "season_type": "REG", "recent_team": team,
+                             "receiving_yards": 45.0 + 3 * (w % 5)})
+    weeks = pd.DataFrame(rows)
+    games = pd.DataFrame({"season": [2026, 2026], "week": [11, 13], "home_team": ["NO", "NO"],
+                          "away_team": ["CLE", "TB"], "spread_line": [1.0, -2.5],
+                          "total_line": [41.0, 44.5], "gameday": ["2026-11-22", "2026-12-06"],
+                          "home_score": [20.0, np.nan]})
+    games = pd.concat([games, pd.DataFrame({"season": [2026], "week": [11],
+                       "home_team": ["CLE"], "away_team": ["NO"], "spread_line": [0.0],
+                       "total_line": [40.0], "gameday": ["2026-11-22"],
+                       "home_score": [10.0]})]).iloc[[0, 1]]
+    depth = pd.DataFrame({"dt": ["2026-11-30T07:00:00Z"], "team": ["NO"],
+                          "gsis_id": ["traded"]})
+    audit = {"as_of": "2026-11-27", "stats": [{
+        "stat": "receiving_yards", "label": "modest edge", "gate": "PASS",
+        "params": {"h": 8, "k": 2, "beta": 0.5, "nu": None, "disp": 2.0,
+                   "platt_a": 0.0, "platt_b": 1.0}}]}
+    snap = ss.build_snapshot_v2(weeks, games, audit, depth_charts=depth)
+    assert [(p["player"], p["team"], p["opponent"]) for p in snap["props"]] == \
+        [("traded", "NO", "TB")]

@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
 from datetime import datetime, timezone
 
@@ -143,7 +144,8 @@ def build_snapshot(stats_df, specs=DEFAULT_SPECS, n: int = 20000, seed: int = 42
 LABEL_REASON = {
     "decision-grade": "passes the calibration gate and beats the stacked baseline (ADR-0003)",
     "modest edge": "passes the calibration gate; small edge over the naive baseline only",
-    "experimental": "does not pass the calibration gate yet (ADR-0003); shown for context",
+    "experimental": ("does not pass the calibration gate yet (ADR-0003), so no probability "
+                     "is shown; the range is for context"),
 }
 
 
@@ -157,7 +159,8 @@ def next_slate(games):
 
 
 def build_snapshot_v2(weeks, games, audit: dict, now: datetime | None = None,
-                      top_n: int = 12) -> dict:
+                      top_n: int = 12, depth_charts=None, lines_fetched: str | None = None
+                      ) -> dict:
     """Schema 2.1 snapshot priced by projection v2 for the next unplayed week (S5).
 
     Every stat uses the parameters and recalibration the independent review approved
@@ -171,12 +174,19 @@ def build_snapshot_v2(weeks, games, audit: dict, now: datetime | None = None,
     cfgs = P.params_from_audit(audit)
     implied = S.implied_team_totals(games)
     slate = next_slate(games)
+    season = int(games["season"].max())
+    # Only use current-season weeks that are complete for every played game (finding 2).
+    done = P.complete_week(weeks, games, season)
+    if done is not None:
+        weeks = weeks[(weeks.season < season) | (weeks.week <= done)]
+    roster = P.current_rosters(depth_charts) if depth_charts is not None else None
     names = (weeks.dropna(subset=["player_display_name"])
              .drop_duplicates("player_id", keep="last")
              .set_index("player_id")["player_display_name"])
     props = []
     for stat, cfg in cfgs.items():
-        loc = P.price_next_games(weeks, implied, slate, stat, cfg)
+        loc = P.price_next_games(weeks, implied, slate, stat, cfg, roster=roster)
+        passes = cfg.get("gate") == "PASS"
         if loc.empty:
             continue
         vol = loc["lam"] if stat in P.TDS else loc["mu"] * loc["pi"]
@@ -188,7 +198,8 @@ def build_snapshot_v2(weeks, games, audit: dict, now: datetime | None = None,
                 "team": r["team"], "opponent": r["opponent"], "gameday": str(r["gameday"]),
                 "stat": stat, "line": float(r["line"]),
                 "line_source": ILLUSTRATIVE, "line_as_of": now.date().isoformat(),
-                "p_over": round(float(r["p_over"]), 4),
+                # ADR-0003: a stat that fails the gate is not shown with a probability.
+                "p_over": round(float(r["p_over"]), 4) if passes else None,
                 "mean": round(float(r["_vol"]), 1), "median": round(q[1], 1),
                 "q10": round(q[0], 1), "q90": round(q[2], 1),
                 "quantiles20": [round(v, 1) for v in P.quantiles20(r, stat, cfg["disp"],
@@ -200,13 +211,19 @@ def build_snapshot_v2(weeks, games, audit: dict, now: datetime | None = None,
     return {
         "schema_version": "2.1",
         "generated_utc": now.isoformat(timespec="seconds"),
-        "data_as_of": data_as_of(reg),
+        "data_as_of": ({"season": season, "week": done} if done is not None
+                       else data_as_of(reg)),
         "audit_as_of": audit.get("as_of"),
         "engine": {"name": "nflprops-projection-v2", "n_monte_carlo": 0, "interval": 0.80,
-                   "seed": 0},
-        "attribution": "Data: nflverse (CC-BY-4.0); closing lines via nflverse schedules",
-        "honesty": ("distributions, not picks; lines are illustrative and there are no market "
-                    "prices yet, so no edge; judged by calibration over many props"),
+                   "seed": 0,
+                   "interval_note": ("q10-q90 is nominally 80%; for TD counts it covers more "
+                                     "(about 96%) because the outcomes are whole numbers")},
+        "attribution": ("Data: nflverse (CC-BY-4.0). Game totals: current pre-game lines "
+                        "from nflverse schedules (not closing lines)"
+                        + (f", fetched {lines_fetched}" if lines_fetched else "")),
+        "honesty": ("distributions, not picks, and each assumes the player plays (injury "
+                    "status is not used yet); lines are illustrative and there are no market "
+                    "prices, so no edge; judged by calibration over many props"),
         "props": sorted(props, key=lambda p: (p["gameday"], p["team"], p["player"], p["stat"])),
     }
 
@@ -223,6 +240,8 @@ def main() -> None:
     ap.add_argument("--current", nargs="*", default=[],
                     help="current-season weekly stats (stats_player_week_<season>.csv)")
     ap.add_argument("--games", help="nflverse schedules (games.csv); enables projection v2")
+    ap.add_argument("--depth-charts",
+                    help="nflverse depth_charts_<season>.csv: current team, unlisted not priced")
     ap.add_argument("--audit", default="docs/audit/latest.json",
                     help="audit JSON whose as-of date is recorded in the snapshot")
     args = ap.parse_args()
@@ -252,7 +271,11 @@ def main() -> None:
         if not audit:
             print("error: projection v2 needs the audit parameters (--audit)", file=sys.stderr)
             sys.exit(2)
-        snap = build_snapshot_v2(weeks, pd.read_csv(args.games), audit)
+        dc = (pd.read_csv(args.depth_charts, low_memory=False)
+              if args.depth_charts else None)
+        fetched = datetime.fromtimestamp(os.path.getmtime(args.games), timezone.utc)
+        snap = build_snapshot_v2(weeks, pd.read_csv(args.games), audit, depth_charts=dc,
+                                 lines_fetched=fetched.isoformat(timespec="minutes"))
     else:
         snap = build_snapshot(df, n=args.n, audit=audit)
     out = make_envelope(snap, key, args.unsigned)

@@ -257,8 +257,36 @@ def quantiles20(loc_row: pd.Series, stat: str, disp: float, nu: float) -> list[f
     return ppf(loc_row, stat, disp, nu, (np.arange(20) + 0.5) / 20.0)
 
 
+def current_rosters(depth_charts: pd.DataFrame) -> dict:
+    """player_id (gsis) -> team from each team's latest depth-chart snapshot (free, nflverse).
+    Used so a traded player is priced on his CURRENT team, and an unlisted player is not
+    priced at all (S5 review, finding 4)."""
+    d = depth_charts.dropna(subset=["gsis_id", "team"])
+    latest = d[d["dt"] == d.groupby("team")["dt"].transform("max")]
+    return dict(zip(latest["gsis_id"], latest["team"]))
+
+
+def complete_week(weeks: pd.DataFrame, games: pd.DataFrame, season: int) -> int | None:
+    """Last week of `season` whose every played game has player stats (S5 review, finding 2).
+    The current-season release can hold a partial week while nflverse is still updating."""
+    w = weeks[(weeks.season == season)]
+    team_col = "recent_team" if "recent_team" in w.columns else "team"
+    last = None
+    for wk in sorted(w.week.unique()):
+        g = games[(games.season == season) & (games.week == wk) & games.home_score.notna()]
+        played = set(g.home_team) | set(g.away_team)
+        have = set(w[w.week == wk][team_col])
+        if not played:
+            continue                                  # no recorded games that week: no evidence
+        if played <= have:
+            last = int(wk)
+        else:
+            break                                     # first incomplete week: stop here
+    return last
+
+
 def price_next_games(weeks: pd.DataFrame, implied: pd.DataFrame, next_games: pd.DataFrame,
-                     stat: str, cfg: dict) -> pd.DataFrame:
+                     stat: str, cfg: dict, roster: dict | None = None) -> pd.DataFrame:
     """One row per eligible player on a team in `next_games`, priced for that game only.
 
     A placeholder row (y unknown) is appended per player at the next game, so `features`
@@ -281,6 +309,9 @@ def price_next_games(weeks: pd.DataFrame, implied: pd.DataFrame, next_games: pd.
         return hist.iloc[0:0]
     latest = int(cur.week.max())
     last = last[(last.season == season) & (last.week > latest - RECENT_WEEKS)]
+    if roster is not None:                            # current team; unlisted -> not priced
+        last = last[last.player_id.isin(roster)].copy()
+        last["team"] = last.player_id.map(roster)
     nxt = last[["player_id", "position", "team"]].merge(teams, on="team", how="inner")
     nxt = nxt.merge(implied, on=["season", "week", "team"], how="left")
     nxt["y"] = np.nan
