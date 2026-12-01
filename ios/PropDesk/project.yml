@@ -46,6 +46,9 @@ targets:
       - path: PropDeskTests
       - path: PropDesk/Resources/props_snapshot.json
         buildPhase: resources
+      # The Python<->Swift contract fixture (one file, both test suites; snapshot-contract).
+      - path: ../../tests/fixtures/snapshot_golden_signed.json
+        buildPhase: resources
     dependencies:
       - target: PropDesk
     settings:

@@ -1,40 +1,101 @@
+import CryptoKit
 import XCTest
 @testable import PropDesk
 
-/// The bundled snapshot decodes against the Swift model and is self-consistent.
-/// (Signature verification moves to Ed25519 in I3; until then an unsigned envelope must
-/// never verify.)
+/// I3 (ADR-0002): the app verifies Ed25519 over the exact payload bytes, rejects tampering,
+/// unknown keys, unsigned data in Release, and schema majors it does not know. The signed
+/// fixture is the SAME file the Python suite verifies (tests/fixtures/snapshot_golden_signed.json).
 final class SnapshotDecodingTests: XCTestCase {
-    private func loadFixture() throws -> SnapshotEnvelope {
-        let bundle = Bundle(for: SnapshotDecodingTests.self)
-        let url = try XCTUnwrap(bundle.url(forResource: "props_snapshot", withExtension: "json"),
-                                "props_snapshot.json missing from the test bundle")
-        return try JSONDecoder().decode(SnapshotEnvelope.self, from: Data(contentsOf: url))
+    /// PUBLIC test-vector key: seed = SHA-256("propdesk-public-test-vector-v1"). Never trusted
+    /// by the app itself; tests pass it explicitly.
+    private static let testSeed = Data(SHA256.hash(data: Data("propdesk-public-test-vector-v1".utf8)))
+    private static let testKey = try! Curve25519.Signing.PrivateKey(rawRepresentation: testSeed)
+    private static let testKeyId = "aa5aed8c4b80d448"
+    private static var trusted: [String: String] {
+        [testKeyId: testKey.publicKey.rawRepresentation.base64EncodedString()]
     }
 
-    func testBundledSnapshotDecodes() throws {
-        let env = try loadFixture()
-        XCTAssertEqual(env.payload.schemaVersion, "1.0")
-        XCTAssertFalse(env.payload.props.isEmpty)
+    private func fixture(_ name: String) throws -> SnapshotEnvelope {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "json"),
+                                "\(name).json missing from the test bundle")
+        return try SnapshotClient.loadEnvelope(from: url)
     }
 
-    func testProbabilitiesAndIntervalsAreCoherent() throws {
-        for p in try loadFixture().payload.props {
-            XCTAssertTrue((0...1).contains(p.pOver), "\(p.id) p_over out of range")
-            XCTAssertLessThanOrEqual(p.ciLow, p.median, p.id)
-            XCTAssertLessThanOrEqual(p.median, p.ciHigh, p.id)
+    func testTestVectorKeyMatchesPython() {
+        XCTAssertEqual(Self.testKey.publicKey.rawRepresentation.base64EncodedString(),
+                       "r5gMqP0dcuqpGS3LzWJJgYsVSB6n8BafmZvNfVH+Odk=")
+    }
+
+    func testSignedGoldenFixtureVerifiesAndDecodes() throws {
+        let p = try SnapshotClient.verify(try fixture("snapshot_golden_signed"), trusted: Self.trusted)
+        XCTAssertEqual(p.schemaVersion, "2.0")
+        XCTAssertEqual(p.props.count, 3)
+        for prop in p.props {
+            XCTAssertEqual(prop.quantiles20.count, 20)
+            XCTAssertLessThanOrEqual(prop.q10, prop.median)
+            XCTAssertLessThanOrEqual(prop.median, prop.q90)
+            XCTAssertNil(prop.edge)
+            XCTAssertTrue(prop.isIllustrativeLine)
         }
     }
 
-    func testUnsignedEnvelopeNeverVerifies() throws {
-        let env = try loadFixture()
-        XCTAssertNil(env.signature)
-        XCTAssertFalse(SnapshotClient.verify(env, secret: "any-secret"))
+    func testOneBitTamperIsRejected() throws {
+        let env = try fixture("snapshot_golden_signed")
+        var body = try XCTUnwrap(Data(base64Encoded: env.payloadB64))
+        body[body.count - 3] ^= 0x01
+        let bad = SnapshotEnvelope(alg: env.alg, keyId: env.keyId,
+                                   payloadB64: body.base64EncodedString(),
+                                   sigB64: env.sigB64, unsigned: nil)
+        XCTAssertThrowsError(try SnapshotClient.verify(bad, trusted: Self.trusted)) {
+            XCTAssertEqual($0 as? SnapshotClient.Failure, .badSignature)
+        }
     }
 
-    func testAppLoadsBundledSnapshotAtLaunch() {
-        let store = SnapshotStore()
+    func testUnknownKeyAndUnsignedAreRejected() throws {
+        let env = try fixture("snapshot_golden_signed")
+        XCTAssertThrowsError(try SnapshotClient.verify(env, trusted: [:])) {
+            XCTAssertEqual($0 as? SnapshotClient.Failure, .unknownKeyId)
+        }
+        let unsigned = SnapshotEnvelope(alg: nil, keyId: nil, payloadB64: env.payloadB64,
+                                        sigB64: nil, unsigned: true)
+        XCTAssertThrowsError(try SnapshotClient.verify(unsigned, trusted: Self.trusted)) {
+            XCTAssertEqual($0 as? SnapshotClient.Failure, .unsigned)
+        }
+    }
+
+    func testUnknownSchemaMajorIsRejectedEvenWhenSigned() throws {
+        let body = try XCTUnwrap(Data(base64Encoded: try fixture("snapshot_golden_signed").payloadB64))
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        json["schema_version"] = "3.0"
+        let newBody = try JSONSerialization.data(withJSONObject: json)
+        let env = SnapshotEnvelope(alg: "Ed25519", keyId: Self.testKeyId,
+                                   payloadB64: newBody.base64EncodedString(),
+                                   sigB64: try Self.testKey.signature(for: newBody).base64EncodedString(),
+                                   unsigned: nil)
+        XCTAssertThrowsError(try SnapshotClient.verify(env, trusted: Self.trusted)) {
+            XCTAssertEqual($0 as? SnapshotClient.Failure, .unsupportedSchemaMajor(3))
+        }
+    }
+
+    func testReleaseBuildRefusesUnsignedBundledSnapshot() {
+        let url = Bundle(for: Self.self).url(forResource: "props_snapshot", withExtension: "json")
+        let store = SnapshotStore(trustedKeys: [:], allowUnsignedPreview: false, bundledURL: url)
+        XCTAssertTrue(store.props.isEmpty)
+        XCTAssertNotNil(store.loadError)
+    }
+
+    func testDebugBuildShowsLabelledUnsignedPreview() {
+        let url = Bundle(for: Self.self).url(forResource: "props_snapshot", withExtension: "json")
+        let store = SnapshotStore(trustedKeys: [:], allowUnsignedPreview: true, bundledURL: url)
         XCTAssertNil(store.loadError, store.loadError ?? "")
+        XCTAssertEqual(store.trust, .unsignedPreview)
         XCTAssertFalse(store.props.isEmpty)
+    }
+
+    func testVerifiedFixtureLoadsThroughTheStore() {
+        let url = Bundle(for: Self.self).url(forResource: "snapshot_golden_signed", withExtension: "json")
+        let store = SnapshotStore(trustedKeys: Self.trusted, allowUnsignedPreview: false, bundledURL: url)
+        XCTAssertEqual(store.trust, .verified(keyId: Self.testKeyId))
+        XCTAssertEqual(store.props.count, 3)
     }
 }

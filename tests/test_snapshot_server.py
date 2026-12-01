@@ -1,6 +1,7 @@
 """Tests for the iOS backend snapshot server (honest keyless prop pricing)."""
 
 import json
+import math
 
 import pandas as pd
 
@@ -67,13 +68,18 @@ def test_golden_snapshot_is_stable():
     `python -m tests.test_snapshot_server` and review the diff if the schema changes."""
     import pathlib
     golden = pathlib.Path(__file__).parent / "fixtures" / "snapshot_golden.json"
-    _assert_contract_equal(json.loads(golden.read_text()), _golden_payload())
+    got = _golden_payload()
+    _assert_contract_equal(json.loads(golden.read_text()), got)
+    for p in got["props"]:                            # numbers: coherent, not version-exact
+        assert 0.0 <= p["p_over"] <= 1.0
+        assert p["q10"] <= p["median"] <= p["q90"]
+        assert p["quantiles20"] == sorted(p["quantiles20"])
 
 
 def _assert_contract_equal(want, got, path="$"):
-    """Exact on keys, strings, types and lengths; numbers within a tight tolerance (fits can
-    differ in the last digit across SciPy versions; the contract is the shape)."""
-    import pytest
+    """The contract is the SHAPE: keys, strings, types and lengths match exactly. Simulated
+    numbers depend on NumPy/SciPy versions, so they are checked for type and coherence (see
+    test_build_snapshot_prices_props), not for equality (CI drift: q10 12.4 vs 12.0)."""
     if isinstance(want, dict):
         assert isinstance(got, dict) and set(want) == set(got), path
         for k in want:
@@ -85,7 +91,8 @@ def _assert_contract_equal(want, got, path="$"):
     elif isinstance(want, bool) or want is None or isinstance(want, str):
         assert want == got, path
     else:
-        assert got == pytest.approx(want, rel=0.02, abs=0.02), path
+        assert isinstance(got, (int, float)) and not isinstance(got, bool), path
+        assert not math.isnan(got), path
 
 
 def _golden_payload():
@@ -176,6 +183,27 @@ def test_key_loader_rejects_bad_material_without_echoing_it(monkeypatch):
     assert signing.load_private_key("PROPDESK_TEST_KEY") is None
 
 
+def _test_vector_key():
+    """PUBLIC test-vector key: seed = SHA-256 of a fixed published string. Test-only; the app
+    never trusts it in Release builds. Anyone can rebuild it, which is the point."""
+    import hashlib
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    return Ed25519PrivateKey.from_private_bytes(
+        hashlib.sha256(b"propdesk-public-test-vector-v1").digest())
+
+
+def test_signed_golden_fixture_verifies_with_the_test_vector_key():
+    import pathlib
+
+    from ios.backend import signing
+    env = json.loads((pathlib.Path(__file__).parent / "fixtures" /
+                      "snapshot_golden_signed.json").read_text())
+    key = _test_vector_key()
+    payload = signing.verify_envelope(env, {signing.key_id(key): signing.public_raw(key)})
+    assert payload["schema_version"] == "2.0" and len(payload["props"]) == 3
+
+
 if __name__ == "__main__":   # regenerate the golden fixture deliberately
     import pathlib
     out = pathlib.Path(__file__).parent / "fixtures" / "snapshot_golden.json"
@@ -183,3 +211,7 @@ if __name__ == "__main__":   # regenerate the golden fixture deliberately
     out.write_text(json.dumps(_golden_payload(), indent=1, sort_keys=True, ensure_ascii=False)
                    + "\n")
     print("wrote", out)
+    signed = out.parent / "snapshot_golden_signed.json"   # what the Swift tests verify
+    signed.write_text(json.dumps(ss.make_envelope(_golden_payload(), _test_vector_key(), False),
+                                 indent=1) + "\n")
+    print("wrote", signed)

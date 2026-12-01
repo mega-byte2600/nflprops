@@ -34,8 +34,8 @@ An item is done only when its acceptance criteria are shown by command output in
 | ID | Item | Depends | Acceptance | Status |
 |---|---|---|---|---|
 | B1 | Ed25519 envelope over exact bytes (`cryptography`); remove HMAC | O1 | pytest: sign/verify passes; a one-byte tamper fails; an unknown `key_id` fails | done |
-| B2 | Schema 2.0: `line_source`, `line_as_of`, `q10`/`q90`, `data_as_of`, `audit_as_of`, per-stat gates; golden fixture | B1 | pytest golden test; the schema doc is in `/snapshot-contract` | review |
-| B3 | Replace the hard-coded lines with illustrative lines (historical median + 0.5), labelled | B2 | pytest: no prop has a non-null `edge` with an illustrative `line_source` | review |
+| B2 | Schema 2.0: `line_source`, `line_as_of`, `q10`/`q90`, `data_as_of`, `audit_as_of`, per-stat gates; golden fixture | B1 | pytest golden test; the schema doc is in `/snapshot-contract` | done |
+| B3 | Replace the hard-coded lines with illustrative lines (historical median + 0.5), labelled | B2 | pytest: no prop has a non-null `edge` with an illustrative `line_source` | done |
 | B4 | Workflow that builds and signs the snapshot and publishes it to GitHub Pages | B3, O3 | The workflow run is green; the published file verifies with the public key | owner |
 
 ## M3: iOS app (iOS engineer)
@@ -43,7 +43,7 @@ An item is done only when its acceptance criteria are shown by command output in
 |---|---|---|---|---|
 | I1 | `project.yml`: resources (`Assets.xcassets` + 1024 `AppIcon`, bundled snapshot, `PrivacyInfo.xcprivacy`) and a `PropDeskTests` target | O1 | `mvp_gate.py` iOS rows pass | done |
 | I2 | macOS CI job: `xcodegen` + `xcodebuild build test` on a simulator, unsigned | I1 | The job is green on the PR | done |
-| I3 | Swift Ed25519 verification (CryptoKit) with the public key only; reject unknown MAJOR; fetch a newer snapshot and cache the last verified one | B2, I2 | XCTest: the golden file verifies; tampered, unknown `key_id` and unknown MAJOR fail | todo |
+| I3 | Swift Ed25519 verification (CryptoKit) with the public key only; reject unknown MAJOR; fetch a newer snapshot and cache the last verified one | B2, I2 | XCTest: the golden file verifies; tampered, unknown `key_id` and unknown MAJOR fail | review |
 | I4 | UI per ADR-0005 and ADR-0008: three tabs (This Week by game, Search, Method), natural-frequency answer, 20-dot quantile dotplot, line-source label, experimental label, Method screen (calibration table, nflverse CC-BY-4.0 attribution, 1-800-GAMBLER) | I3, S5 | XCTest/UI test; `mvp_gate.py` copy rows pass; screenshots in the PR | todo |
 | I6 | XCUITest screenshots (default and AX5, light and dark) as CI artifacts, plus the accessibility audit test | I2 | Artifacts on the PR; the audit test passes | review |
 | U1 | `/ios-ux review` of all four screens; no severity 3–4 issues | I4, I6 | The review table is posted on the PR | todo |
