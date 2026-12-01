@@ -29,8 +29,7 @@ final class PropDeskUITests: XCTestCase {
         XCTAssertTrue(firstRow.waitForExistence(timeout: 5), "no prop rows rendered")
         firstRow.tap()
         snap(app, "02-detail-\(label)")
-        app.navigationBars.buttons.firstMatch.tap()
-        app.tabBars.buttons["Search"].tap()
+        app.tabBars.buttons["Search"].tap()            // switching tabs needs no back tap
         XCTAssertTrue(app.navigationBars["Search"].waitForExistence(timeout: 5))
         snap(app, "03-search-\(label)")
         app.tabBars.buttons["Method"].tap()
@@ -51,11 +50,18 @@ final class PropDeskUITests: XCTestCase {
     /// complete in time" (code -56, seen on a loaded CI simulator) gets one retry.
     @available(iOS 17.0, *)
     private func audit(_ app: XCUIApplication) throws {
+        // Every issue is printed with its element so fixes are targeted, and still FAILS the
+        // test (the handler returns false = not ignored). Nothing is waived.
+        let report: (XCUIAccessibilityAuditIssue) throws -> Bool = { issue in
+            print("AUDIT-ISSUE \(issue.compactDescription) | element: "
+                  + "\(issue.element?.label ?? "-") | \(issue.element?.elementType.rawValue ?? 0)")
+            return false
+        }
         do {
-            try app.performAccessibilityAudit()
+            try app.performAccessibilityAudit(for: .all, report)
         } catch let error as NSError
             where error.domain == "com.apple.xcode.xctest.accessibilityAudit" && error.code == -56 {
-            try app.performAccessibilityAudit()
+            try app.performAccessibilityAudit(for: .all, report)
         }
     }
 
