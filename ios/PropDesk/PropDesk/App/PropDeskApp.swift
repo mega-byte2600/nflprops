@@ -1,8 +1,24 @@
 import SwiftUI
+import UIKit
 
 @main
 struct PropDeskApp: App {
     @StateObject private var store = SnapshotStore()
+
+    init() {
+        // The default unselected tab-item grey fails WCAG contrast on the dark bar (I4 audit).
+        let bar = UITabBarAppearance()
+        bar.configureWithOpaqueBackground()
+        let item = UITabBarItemAppearance()
+        let readable = UIColor(white: 0.78, alpha: 1)
+        item.normal.iconColor = readable
+        item.normal.titleTextAttributes = [.foregroundColor: readable]
+        bar.stackedLayoutAppearance = item
+        bar.inlineLayoutAppearance = item
+        bar.compactInlineLayoutAppearance = item
+        UITabBar.appearance().standardAppearance = bar
+        UITabBar.appearance().scrollEdgeAppearance = bar
+    }
 
     var body: some Scene {
         WindowGroup {
