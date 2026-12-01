@@ -22,6 +22,7 @@ struct PropDetailView: View {
         }
         .navigationTitle(prop.statLabel)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)       // detail gets the full screen (pushed view)
     }
 
     private var header: some View {
