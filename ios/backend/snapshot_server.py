@@ -17,27 +17,37 @@ a money edge - it reports distribution + CI and defers to the sharp anchor.
 
 Usage:
   venv/bin/python ios/backend/snapshot_server.py --stats cache/player_stats.csv \
-      --out ios/backend/props_snapshot.json --sign-secret "$SNITCH_SECRET"
+      --out ios/backend/props_snapshot.json            # needs PROPDESK_SIGNING_KEY
+  venv/bin/python ios/backend/snapshot_server.py ... --unsigned   # local dev only
 
-The signature uses HMAC-SHA256 over the JSON body with a shared secret the
-server and app both hold; it proves body integrity (not authenticity of a
-third party). Never log or commit the secret.
+Signing (ADR-0002): Ed25519 over the exact payload bytes (see signing.py). The server
+holds the private key (env PROPDESK_SIGNING_KEY); the app embeds only the public key. With
+no key the server FAILS CLOSED unless --unsigned is passed explicitly for local development.
 """
 from __future__ import annotations
 
 import argparse
-import hashlib
-import hmac
 import json
-import os
+import sys
 from datetime import datetime, timezone
 
 from nflprops import Engine
 from nflprops import data as d
 
+try:
+    from . import signing
+except ImportError:  # pragma: no cover - run directly as a script
+    import signing  # type: ignore[no-redef]
 
-def _hmac_hex(body: bytes, secret: str) -> str:
-    return hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+
+def make_envelope(snap: dict, key, unsigned: bool) -> dict:
+    """Sign the snapshot, or fail closed. Unsigned only when explicitly requested."""
+    if key is not None:
+        return signing.sign_envelope(snap, key)
+    if unsigned:
+        return signing.unsigned_envelope(snap)
+    raise signing.SigningError(
+        f"no signing key: set {signing.DEFAULT_KEY_ENV} (or pass --unsigned for local dev)")
 
 
 DEFAULT_SPECS = [
@@ -91,21 +101,31 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--stats", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--sign-secret", default=os.environ.get("SNITCH_SECRET", ""))
+    ap.add_argument("--signing-key-env", default=signing.DEFAULT_KEY_ENV,
+                    help="environment variable holding the base64 Ed25519 seed")
+    ap.add_argument("--unsigned", action="store_true",
+                    help="local development only: write an UNSIGNED snapshot")
     ap.add_argument("--ci", type=float, default=0.95)
     ap.add_argument("--n", type=int, default=20000)
     args = ap.parse_args()
 
     from nflprops import load_stats
+    try:
+        key = signing.load_private_key(args.signing_key_env)
+        if key is None and not args.unsigned:
+            raise signing.SigningError(
+                f"no signing key in {args.signing_key_env}; refusing to write an unsigned "
+                "snapshot (pass --unsigned for local development)")
+    except signing.SigningError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(2)
     df = load_stats(args.stats)
     snap = build_snapshot(df, n=args.n, ci=args.ci)
-    body = json.dumps(snap, sort_keys=True).encode()
-    sig = _hmac_hex(body, args.sign_secret) if args.sign_secret else None
-    out = {"signature": sig, "payload": snap}
+    out = make_envelope(snap, key, args.unsigned)
     with open(args.out, "w") as f:
         json.dump(out, f, indent=2)
-    print(f"wrote {args.out}: {len(snap['props'])} props "
-          f"{'(signed)' if sig else '(UNSIGNED - set --sign-secret)'}")
+    state = f"signed, key_id {out['key_id']}" if key is not None else "UNSIGNED (dev only)"
+    print(f"wrote {args.out}: {len(snap['props'])} props ({state})")
 
 
 if __name__ == "__main__":
