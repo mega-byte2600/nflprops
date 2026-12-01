@@ -28,8 +28,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from datetime import datetime, timezone
+
+import numpy as np
 
 from nflprops import Engine
 from nflprops import data as d
@@ -50,49 +53,89 @@ def make_envelope(snap: dict, key, unsigned: bool) -> dict:
         f"no signing key: set {signing.DEFAULT_KEY_ENV} (or pass --unsigned for local dev)")
 
 
-DEFAULT_SPECS = [
-    ("Justin Jefferson", "receiving_yards", 70.5),
-    ("Tyreek Hill", "receiving_yards", 70.5),
-    ("Derrick Henry", "rushing_yards", 55.5),
-    ("Patrick Mahomes", "passing_yards", 275.5),
-    ("A.J. Brown", "receiving_yards", 65.5),
+SCHEMA_VERSION = "2.0"
+DEFAULT_SPECS = [            # (player, stat): lines are derived, never hard-coded (ADR-0004)
+    ("Justin Jefferson", "receiving_yards"),
+    ("Tyreek Hill", "receiving_yards"),
+    ("Derrick Henry", "rushing_yards"),
+    ("Patrick Mahomes", "passing_yards"),
+    ("A.J. Brown", "receiving_yards"),
 ]
+TD_STATS = {"rushing_tds", "receiving_tds", "passing_tds"}
+LINE_WINDOW = 8
+ILLUSTRATIVE = f"illustrative:median_last_{LINE_WINDOW}_games_plus_half"
+ENGINE_LABEL_NOTE = ("engine v1: the ADR-0003 gate results apply to projection v2, so every "
+                     "prop here is experimental until the snapshot moves to v2 (S5)")
 
 
-def build_snapshot(stats_df, specs=DEFAULT_SPECS, n: int = 20000,
-                   ci: float = 0.95) -> dict:
-    """Price a set of canonical (player, stat, line) props; return the snapshot."""
-    eng = Engine(stats_df)
+def illustrative_line(stats_df, pid: str, stat: str) -> float | None:
+    """Book-style half-point line from the player's own recent games (ADR-0004).
+
+    TDs use 0.5. Yardage uses floor(median of the last 8 games) + 0.5. Never a market line.
+    """
+    if stat in TD_STATS:
+        return 0.5
+    g = stats_df[(stats_df["player_id"] == pid) & stats_df[stat].notna()]
+    g = g.sort_values(["season", "week"]).tail(LINE_WINDOW)
+    if len(g) < LINE_WINDOW:
+        return None
+    return float(math.floor(float(g[stat].median()))) + 0.5
+
+
+def data_as_of(stats_df) -> dict:
+    last = stats_df.sort_values(["season", "week"]).iloc[-1]
+    return {"season": int(last["season"]), "week": int(last["week"])}
+
+
+def build_snapshot(stats_df, specs=DEFAULT_SPECS, n: int = 20000, seed: int = 42,
+                   now: datetime | None = None, audit: dict | None = None) -> dict:
+    """Price (player, stat[, line]) props into a schema-2.0 snapshot.
+
+    A third element in a spec is a caller-provided line (tests, local tools), labelled
+    `line_source: "provided"`; otherwise the line is illustrative (ADR-0004). `edge` stays null
+    until a real, timestamped market price exists. Each prop carries 20 quantiles for the
+    ADR-0008 dotplot and its 10th-90th percentile range.
+    """
+    now = now or datetime.now(timezone.utc)
+    eng = Engine(stats_df, seed=seed)
     props = []
-    for pname, stat, line in specs:
+    for spec in specs:
+        pname, stat = spec[0], spec[1]
         try:
             pid = d.resolve_player(stats_df, pname, stat)
         except KeyError:
             continue  # no usage data for this name/stat; skip honestly
-        fc = eng.forecast(pid, stat, line, n=n, ci_level=ci)
+        if len(spec) > 2:
+            line, source = float(spec[2]), "provided"
+        else:
+            line, source = illustrative_line(stats_df, pid, stat), ILLUSTRATIVE
+            if line is None:
+                continue  # too little recent history for an honest line
+        fc = eng.forecast(pid, stat, line, n=n, ci_level=0.80)
         if fc is None:
             continue
-        lo, hi = fc.ci
+        x = np.asarray(fc.samples, dtype=float)
+        q20 = np.percentile(x, (np.arange(20) + 0.5) * 5.0)   # dotplot: each dot = 1 in 20
         props.append({
             "player": pname, "stat": stat, "line": line,
+            "line_source": source, "line_as_of": now.date().isoformat(),
             "p_over": round(float(fc.p_over), 4),
-            "mean": round(float(fc.mean), 1),
-            "median": round(float(fc.median), 1),
-            "ci_low": round(float(lo), 1),
-            "ci_high": round(float(hi), 1),
-            "ci_level": ci,
-            # honest: no de-vigged fair price until an odds provider is wired
-            "fair_price_honest_note": ("no live odds wired yet (keyless); "
-                                       "p_over is model distribution, not "
-                                       "a market fair price"),
-            "edge": None, "kelly_stake": None,
+            "mean": round(float(fc.mean), 1), "median": round(float(fc.median), 1),
+            "q10": round(float(fc.ci[0]), 1), "q90": round(float(fc.ci[1]), 1),
+            "quantiles20": [round(float(v), 1) for v in q20],
+            "edge": None,            # no market price: never an edge (ADR-0004)
+            "label": "experimental", "label_reason": ENGINE_LABEL_NOTE,
         })
     return {
-        "schema_version": "1.0",
-        "generated_utc": datetime.now(timezone.utc).isoformat(),
-        "engine": {"ci_default": ci, "n_monte_carlo": n},
-        "honesty": ("distributions + CI only; no guaranteed winners; "
-                    "judged by CLV/calibration over many bets, not short-run ROI"),
+        "schema_version": SCHEMA_VERSION,
+        "generated_utc": now.isoformat(timespec="seconds"),
+        "data_as_of": data_as_of(stats_df),
+        "audit_as_of": (audit or {}).get("as_of"),
+        "engine": {"name": "nflprops-v1-engine", "n_monte_carlo": n, "interval": 0.80,
+                   "seed": seed},
+        "attribution": "Data: nflverse (CC-BY-4.0)",
+        "honesty": ("distributions, not picks; no market prices yet, so no edge; judged by "
+                    "calibration over many props, not short-run results"),
         "props": props,
     }
 
@@ -105,8 +148,9 @@ def main() -> None:
                     help="environment variable holding the base64 Ed25519 seed")
     ap.add_argument("--unsigned", action="store_true",
                     help="local development only: write an UNSIGNED snapshot")
-    ap.add_argument("--ci", type=float, default=0.95)
     ap.add_argument("--n", type=int, default=20000)
+    ap.add_argument("--audit", default="docs/audit/latest.json",
+                    help="audit JSON whose as-of date is recorded in the snapshot")
     args = ap.parse_args()
 
     from nflprops import load_stats
@@ -120,7 +164,13 @@ def main() -> None:
         print(f"error: {exc}", file=sys.stderr)
         sys.exit(2)
     df = load_stats(args.stats)
-    snap = build_snapshot(df, n=args.n, ci=args.ci)
+    audit = None
+    try:
+        with open(args.audit) as f:
+            audit = json.load(f)
+    except (OSError, ValueError):
+        pass
+    snap = build_snapshot(df, n=args.n, audit=audit)
     out = make_envelope(snap, key, args.unsigned)
     with open(args.out, "w") as f:
         json.dump(out, f, indent=2)
