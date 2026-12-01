@@ -23,18 +23,18 @@ struct MethodView: View {
         List {
             Section("Data") {
                 if let p = store.payload {
-                    LabeledContent("Data through", value: "\(p.dataAsOf.season) week \(p.dataAsOf.week)")
+                    Fact("Data through", "\(p.dataAsOf.season) week \(p.dataAsOf.week)")
                     if let gap = p.dataGapNote {
                         Text(gap).font(.footnote).foregroundColor(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
+                            .lineLimit(nil)
                     }
-                    LabeledContent("Snapshot", value: p.generatedUtc)
-                    if let audit = p.auditAsOf { LabeledContent("Calibration audit", value: audit) }
+                    Fact("Snapshot", p.generatedUtc)
+                    if let audit = p.auditAsOf { Fact("Calibration audit", audit) }
                 }
-                LabeledContent("Signature", value: trustText)
+                Fact("Signature", trustText)
                 // Required attribution, shown even if a snapshot omitted it (ADR-0007).
                 Text(store.payload?.attribution ?? "Data: nflverse (CC-BY-4.0)").font(.footnote)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(nil)
             }
             Section("How sure the model is, by stat") {
                 ForEach(statLabels, id: \.0) { stat, label, reason in
@@ -42,25 +42,41 @@ struct MethodView: View {
                         Text("\(stat): \(label)").font(.subheadline).bold()
                         if let r = reason {
                             Text(r).font(.footnote).foregroundColor(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                                .lineLimit(nil)
                         }
                     }
                 }
             }
             Section("How to read it") {
                 Text(store.payload?.honesty ?? "Distributions, not picks.")
-                    .font(.footnote).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).lineLimit(nil)
                 Text("Lines marked illustrative come from the player's recent games, not a sportsbook. Prop Desk takes no bets and links to no sportsbook.")
-                    .font(.footnote).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).lineLimit(nil)
             }
             Section("Help") {
                 Text("Gambling problem? Call 1-800-GAMBLER.").font(.footnote)
             }
             Section("About") {
-                LabeledContent("Product", value: "Prop Desk (NFL)")
-                LabeledContent("Version", value: "0.1.0")
+                Fact("Product", "Prop Desk (NFL)")
+                Fact("Version", "0.1.0")
             }
         }
         .navigationTitle("Method")
+    }
+}
+
+/// Label above value, so long values (timestamps, key ids) wrap at every text size instead of
+/// truncating beside the label (Dynamic Type audit, I4).
+struct Fact: View {
+    let label: String
+    let value: String
+    init(_ label: String, _ value: String) { self.label = label; self.value = value }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.subheadline).foregroundColor(.secondary)
+            Text(value).font(.body)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
