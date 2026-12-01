@@ -4,10 +4,10 @@ name: iOS
 # Unsigned simulator build; signing, archiving and upload stay with the owner.
 on:
   pull_request:
-    paths: ["ios/PropDesk/**", ".github/workflows/ios.yml"]
+    paths: ["ios/PropDesk/**", "tests/fixtures/**", ".github/workflows/ios.yml"]
   push:
     branches: [main]
-    paths: ["ios/PropDesk/**", ".github/workflows/ios.yml"]
+    paths: ["ios/PropDesk/**", "tests/fixtures/**", ".github/workflows/ios.yml"]
 
 permissions:
   contents: read

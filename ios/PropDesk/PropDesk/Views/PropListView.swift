@@ -1,20 +1,18 @@
 import SwiftUI
 
-/// Home: ranked prop list with the honest decision view.
-/// Each row shows fair probability (model distribution), the line, the
-/// variance band, and a clear honest note. No guaranteed-winner framing.
+/// Home: props grouped by player (never ranked by probability), with data status on top.
 struct PropListView: View {
     @EnvironmentObject var store: SnapshotStore
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let err = store.loadError {
-                HStack {
-                    Text(err).font(.footnote).foregroundColor(.secondary).lineLimit(3)
-                    Spacer()
-                }
-                .padding()
+                Text(err)
+                    .font(.footnote).foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding()
             } else {
+                StatusLine()
                 List(store.propsSorted) { prop in
                     NavigationLink(destination: PropDetailView(prop: prop)) {
                         PropRow(prop: prop)
@@ -28,8 +26,30 @@ struct PropListView: View {
                 NavigationLink(destination: SettingsView()) {
                     Image(systemName: "gearshape")
                 }
+                .accessibilityLabel("Settings and method")
             }
         }
+    }
+}
+
+/// Freshness and provenance, always visible (ADR-0008).
+struct StatusLine: View {
+    @EnvironmentObject var store: SnapshotStore
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let p = store.payload {
+                Text(p.dataAsOf.display)
+            }
+            if store.trust == .unsignedPreview {
+                Text("· Unsigned preview").foregroundColor(.orange)
+            }
+        }
+        .font(.footnote)
+        .foregroundColor(.secondary)
+        .padding(.horizontal)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -38,33 +58,27 @@ struct PropRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            HStack(alignment: .firstTextBaseline) {
                 Text(prop.player).font(.headline)
                 Spacer()
-                Text("Over \(String(format: "%.1f", prop.line))")
+                Text("Over \(String(format: "%.1f", prop.line)) \(prop.statLabel)")
                     .font(.subheadline).foregroundColor(.secondary)
             }
-            HStack(spacing: 12) {
-                VStack(alignment: .leading) {
-                    Text("Model P(over)").font(.caption2).foregroundColor(.secondary)
-                    Text(prop.pOverPercent).font(.title3).bold()
-                }
-                Divider()
-                VStack(alignment: .leading) {
-                    Text("Median").font(.caption2).foregroundColor(.secondary)
-                    Text(String(format: "%.1f", prop.median)).font(.subheadline)
-                }
-                Divider()
-                VStack(alignment: .leading) {
-                    Text("\(String(format: "%.0f%%", prop.ciLevel*100)) CI").font(.caption2).foregroundColor(.secondary)
-                    Text("\(String(format: "%.0f", prop.ciLow))–\(String(format: "%.0f", prop.ciHigh))")
-                        .font(.subheadline)
-                }
-                Spacer()
+            if let n = prop.overInTwenty {
+                Text("About \(n) in 20 games go over (\(prop.pOverPercent))")
+                    .font(.title3).bold()
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            // honest framing banner
-            Text("Distribution estimate, not a market fair price")
-                .font(.caption2).foregroundColor(.orange)
+            Text("Typical range \(String(format: "%.0f", prop.q10))–\(String(format: "%.0f", prop.q90)) · median \(String(format: "%.0f", prop.median))")
+                .font(.subheadline).foregroundColor(.secondary)
+            HStack(spacing: 8) {
+                if prop.isIllustrativeLine {
+                    Text("Illustrative line").font(.caption).foregroundColor(.secondary)
+                }
+                if prop.isExperimental {
+                    Text("Experimental").font(.caption).foregroundColor(.orange)
+                }
+            }
         }
         .padding(.vertical, 4)
     }

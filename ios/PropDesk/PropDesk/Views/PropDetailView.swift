@@ -43,7 +43,7 @@ struct PropDetailView: View {
                 .font(.headline)
             GeometryReader { geo in
                 let w = geo.size.width
-                let lo = CGFloat(prop.ciLow), hi = CGFloat(prop.ciHigh)
+                let lo = CGFloat(prop.q10), hi = CGFloat(prop.q90)
                 let span = max(hi - lo, 1)
                 let lineX = CGFloat(prop.line)
                 let rel = (lineX - lo) / span
@@ -61,11 +61,11 @@ struct PropDetailView: View {
             }
             .frame(height: 24)
             HStack {
-                Text("\(prop.ciLow, specifier: "%.0f")") // lo
+                Text("\(prop.q10, specifier: "%.0f")") // 10th percentile
                 Spacer()
                 Text("median \(prop.median, specifier: "%.0f")")
                 Spacer()
-                Text("\(prop.ciHigh, specifier: "%.0f")") // hi
+                Text("\(prop.q90, specifier: "%.0f")") // 90th percentile
             }
             .font(.caption).foregroundColor(.secondary)
         }
@@ -101,7 +101,9 @@ struct PropDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Honest limits", systemImage: "exclamationmark.shield")
                 .font(.headline)
-            Text("Raw per-player fits are NOT calibrated (PIT shows this). This is a distribution estimate, not a guaranteed edge. Single-game edge is within noise — judge only over many bets via CLV/calibration.")
+            Text(prop.isExperimental
+                 ? "Experimental: \(prop.labelReason ?? "not yet decision-grade"). A distribution estimate, not a pick; the line is illustrative, not a market price."
+                 : "A distribution estimate, not a pick. Judge it over many props, not one game.")
                 .font(.footnote)
                 .foregroundColor(.orange)
                 .fixedSize(horizontal: false, vertical: true)
