@@ -24,6 +24,7 @@ struct SnapshotPayload: Codable {
     let generatedUtc: String
     let dataAsOf: DataAsOf
     let auditAsOf: String?
+    let dataGapNote: String?      // e.g. "week 12 is not included yet" (schema 2.1)
     let engine: EngineInfo
     let attribution: String
     let honesty: String
@@ -34,6 +35,7 @@ struct SnapshotPayload: Codable {
         case generatedUtc = "generated_utc"
         case dataAsOf = "data_as_of"
         case auditAsOf = "audit_as_of"
+        case dataGapNote = "data_gap_note"
         case engine, attribution, honesty, props
     }
 
