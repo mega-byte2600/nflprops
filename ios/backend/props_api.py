@@ -11,7 +11,7 @@ money edge.
 
 Uses http.server (stdlib) - no framework dependency, deployable anywhere.
 Run:  venv/bin/python ios/backend/props_api.py --stats cache/player_stats.csv \
-          --port 8080 --sign-secret "$SNITCH_SECRET"
+          --port 8080            # needs PROPDESK_SIGNING_KEY; --unsigned for local dev
 Fetch: GET /snapshot   -> signed JSON
         GET /health    -> {"ok": true}
 """
@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
@@ -30,9 +29,11 @@ from nflprops import load_stats
 # sibling import that works both when run as a script (ios/backend/) and when
 # imported from the test suite
 try:
-    from .snapshot_server import _hmac_hex, build_snapshot
+    from . import signing
+    from .snapshot_server import build_snapshot, make_envelope
 except ImportError:  # pragma: no cover - run directly as a script
-    from snapshot_server import _hmac_hex, build_snapshot
+    import signing  # type: ignore[no-redef]
+    from snapshot_server import build_snapshot, make_envelope
 
 
 class _ConfigServer(ThreadingHTTPServer):
@@ -40,7 +41,8 @@ class _ConfigServer(ThreadingHTTPServer):
     stats: pd.DataFrame
     n: int = 15000
     ci: float = 0.95
-    secret: str = ""
+    signing_key: object | None = None   # Ed25519PrivateKey; never logged
+    unsigned: bool = False              # explicit local-dev mode only
     specs: list | None = None   # optional (player, stat, line) override
 
 
@@ -74,10 +76,8 @@ class SnapshotHandler(BaseHTTPRequestHandler):
             else:
                 snap = build_snapshot(self.server.stats,
                                       n=self.server.n, ci=self.server.ci)
-            body = json.dumps(snap, sort_keys=True).encode()
-            sig = _hmac_hex(body, self.server.secret) if self.server.secret else None
-            envelope = json.dumps({"signature": sig, "payload": snap}).encode()
-            self._send(200, envelope)
+            env = make_envelope(snap, self.server.signing_key, self.server.unsigned)
+            self._send(200, json.dumps(env).encode())
         except Exception as exc:  # noqa: BLE001 - must never leak internals to HTTP client
             self._send(500, json.dumps({"error": "internal"}).encode())
             print(f"[props_api] snapshot error: {exc!r}")
@@ -88,11 +88,19 @@ def main() -> None:
     ap.add_argument("--stats", required=True)
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--sign-secret", default=os.environ.get("SNITCH_SECRET", ""))
+    ap.add_argument("--signing-key-env", default=signing.DEFAULT_KEY_ENV)
+    ap.add_argument("--unsigned", action="store_true", help="local development only")
     ap.add_argument("--ci", type=float, default=0.95)
     ap.add_argument("--n", type=int, default=15000)
     args = ap.parse_args()
 
+    try:
+        key = signing.load_private_key(args.signing_key_env)
+    except signing.SigningError as exc:
+        raise SystemExit(f"error: {exc}") from None
+    if key is None and not args.unsigned:
+        raise SystemExit(f"error: no signing key in {args.signing_key_env}; refusing to serve "
+                         "unsigned snapshots (pass --unsigned for local development)")
     print(f"loading stats from {args.stats} ...")
     df = load_stats(args.stats)
 
@@ -100,9 +108,10 @@ def main() -> None:
     server.stats = df          # cheap: snapshot priced on demand (batch precompute
     server.n = args.n          # would be a background job re-uploading a signed file)
     server.ci = args.ci
-    server.secret = args.sign_secret
+    server.signing_key = key
+    server.unsigned = args.unsigned
     print(f"PropDesk backend on http://{args.host}:{args.port}")
-    print(f"  GET /snapshot  (signed={'yes' if args.sign_secret else 'NO - set --sign-secret'})")
+    print(f"  GET /snapshot  ({'signed' if key is not None else 'UNSIGNED - local dev only'})")
     print("  GET /health")
     print(f"  pricing n={args.n}, ci={args.ci}")
     try:

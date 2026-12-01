@@ -33,7 +33,7 @@ An item is done only when its acceptance criteria are shown by command output in
 ## M2: contract and integrity (Backend)
 | ID | Item | Depends | Acceptance | Status |
 |---|---|---|---|---|
-| B1 | Ed25519 envelope over exact bytes (`cryptography`); remove HMAC | O1 | pytest: sign/verify passes; a one-byte tamper fails; an unknown `key_id` fails | todo |
+| B1 | Ed25519 envelope over exact bytes (`cryptography`); remove HMAC | O1 | pytest: sign/verify passes; a one-byte tamper fails; an unknown `key_id` fails | review |
 | B2 | Schema 2.0: `line_source`, `line_as_of`, `q10`/`q90`, `data_as_of`, `audit_as_of`, per-stat gates; golden fixture | B1 | pytest golden test; the schema doc is in `/snapshot-contract` | todo |
 | B3 | Replace the hard-coded lines with illustrative lines (historical median + 0.5), labelled | B2 | pytest: no prop has a non-null `edge` with an illustrative `line_source` | todo |
 | B4 | Workflow that builds and signs the snapshot and publishes it to GitHub Pages | B3, O3 | The workflow run is green; the published file verifies with the public key | owner |

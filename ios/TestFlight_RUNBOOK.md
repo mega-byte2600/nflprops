@@ -18,15 +18,18 @@ step is VERIFIED-by-hand not VERIFIED-by-build until Xcode is present).
    if you have XcodeGen, generate the .xcodeproj:
      cd ios/PropDesk && xcodegen generate
 
-## Generate the snapshot (server-side, keyless) the app reads
-The iPhone never holds an odds key. Precompute + sign server-side:
-  cd /Users/astra/nfl-props-bml
-  . .venv/bin/activate
-  export SNITCH_SECRET="<long-real-secret, never commit>"
-  python ios/backend/snapshot_server.py --stats cache/player_stats.csv \
-      --out ios/PropDesk/PropDesk/Assets.xcassets/props_snapshot.json
-(For dev preview the app tolerates an unsigned snapshot; for a real build
-wire SnapshotClient.verify with the injected secret.)
+## Generate the signed snapshot the app reads (ADR-0002)
+The iPhone never holds a secret. The server signs with an Ed25519 private key; the app embeds
+only the public key.
+1. Once: create the key on a trusted machine and keep it in a password manager and as the
+   GitHub Actions secret `PROPDESK_SIGNING_KEY` (base64 of a random 32-byte seed):
+     python3 -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())"
+   Never commit it, paste it into a chat, or print it in logs.
+2. Print the PUBLIC key for the app (safe to commit):
+     PROPDESK_SIGNING_KEY=... python ios/backend/signing.py public-key
+3. Build the signed snapshot (refuses to run without the key; `--unsigned` is local dev only):
+     python ios/backend/snapshot_server.py --stats cache/player_stats.csv \
+         --out ios/PropDesk/PropDesk/Resources/props_snapshot.json
 
 ## Build to a device / simulator
 - Open PropDesk.xcodeproj, select a real device (or simulator) as destination.
@@ -54,7 +57,7 @@ wire SnapshotClient.verify with the injected secret.)
 - Repeat archive > distribute; newest build of the same version wins.
 
 ## Do NOT do
-- Commit the SNITCH_SECRET, signing keys (.p8/.p12/pfx), provisioning profiles,
+- Commit the PROPDESK_SIGNING_KEY, signing keys (.p8/.p12/pfx), provisioning profiles,
   or .env. They live in Keychain / CI secrets / env vars.
 - Upload an "Internal Only" build and later try to submit that same build to
   App Review — use the standard App Store Connect path for the final build.
