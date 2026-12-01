@@ -23,18 +23,19 @@ final class PropDeskUITests: XCTestCase {
     }
 
     private func tour(_ app: XCUIApplication, label: String) {
-        XCTAssertTrue(app.navigationBars["Prop Desk"].waitForExistence(timeout: 10))
-        snap(app, "01-list-\(label)")
+        XCTAssertTrue(app.navigationBars["This Week"].waitForExistence(timeout: 10))
+        snap(app, "01-this-week-\(label)")
         let firstRow = app.cells.firstMatch
         XCTAssertTrue(firstRow.waitForExistence(timeout: 5), "no prop rows rendered")
         firstRow.tap()
         snap(app, "02-detail-\(label)")
         app.navigationBars.buttons.firstMatch.tap()
-        let gear = app.navigationBars.buttons["Settings and method"]
-        if gear.waitForExistence(timeout: 3) {
-            gear.tap()
-            snap(app, "03-settings-\(label)")
-        }
+        app.tabBars.buttons["Search"].tap()
+        XCTAssertTrue(app.navigationBars["Search"].waitForExistence(timeout: 5))
+        snap(app, "03-search-\(label)")
+        app.tabBars.buttons["Method"].tap()
+        XCTAssertTrue(app.navigationBars["Method"].waitForExistence(timeout: 5))
+        snap(app, "04-method-\(label)")
     }
 
     func testScreenshotsDefaultSize() {
@@ -61,7 +62,15 @@ final class PropDeskUITests: XCTestCase {
     func testAccessibilityAuditListScreen() throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("performAccessibilityAudit needs iOS 17") }
         let app = launch(contentSize: nil)
-        XCTAssertTrue(app.navigationBars["Prop Desk"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["This Week"].waitForExistence(timeout: 10))
+        try audit(app)
+    }
+
+    func testAccessibilityAuditMethodScreen() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("performAccessibilityAudit needs iOS 17") }
+        let app = launch(contentSize: nil)
+        XCTAssertTrue(app.tabBars.buttons["Method"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Method"].tap()
         try audit(app)
     }
 
