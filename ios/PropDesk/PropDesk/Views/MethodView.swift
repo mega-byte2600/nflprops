@@ -28,8 +28,8 @@ struct MethodView: View {
                         Text(gap).font(.footnote).foregroundColor(.orange)
                             .lineLimit(nil)
                     }
-                    Fact("Snapshot", p.generatedUtc)
-                    if let audit = p.auditAsOf { Fact("Calibration audit", audit) }
+                    Fact("Snapshot made", Readable.date(p.generatedUtc))
+                    if let audit = p.auditAsOf { Fact("Calibration audit", Readable.date(audit)) }
                 }
                 Fact("Signature", trustText)
                 // Required attribution, shown even if a snapshot omitted it (ADR-0007).

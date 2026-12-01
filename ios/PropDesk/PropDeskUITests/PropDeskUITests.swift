@@ -54,7 +54,8 @@ final class PropDeskUITests: XCTestCase {
         // test (the handler returns false = not ignored). Nothing is waived.
         let report: (XCUIAccessibilityAuditIssue) throws -> Bool = { issue in
             print("AUDIT-ISSUE \(issue.compactDescription) | element: "
-                  + "\(issue.element?.label ?? "-") | \(issue.element?.elementType.rawValue ?? 0)")
+                  + "\(issue.element?.label ?? "-") | \(issue.element?.elementType.rawValue ?? 0)"
+                  + " | \(issue.detailedDescription.replacingOccurrences(of: "\n", with: " "))")
             return false
         }
         do {
