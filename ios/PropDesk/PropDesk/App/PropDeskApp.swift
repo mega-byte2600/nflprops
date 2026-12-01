@@ -1,8 +1,24 @@
 import SwiftUI
+import UIKit
 
 @main
 struct PropDeskApp: App {
     @StateObject private var store = SnapshotStore()
+
+    init() {
+        // The default unselected tab-item grey fails WCAG contrast on the dark bar (I4 audit).
+        let bar = UITabBarAppearance()
+        bar.configureWithOpaqueBackground()
+        let item = UITabBarItemAppearance()
+        let readable = UIColor(white: 0.78, alpha: 1)
+        item.normal.iconColor = readable
+        item.normal.titleTextAttributes = [.foregroundColor: readable]
+        bar.stackedLayoutAppearance = item
+        bar.inlineLayoutAppearance = item
+        bar.compactInlineLayoutAppearance = item
+        UITabBar.appearance().standardAppearance = bar
+        UITabBar.appearance().scrollEdgeAppearance = bar
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -106,15 +122,41 @@ final class SnapshotStore: ObservableObject {
     var propsSorted: [Prop] {
         props.sorted { ($0.player, $0.stat) < ($1.player, $1.stat) }
     }
+
+    struct Game {
+        let key: String
+        let title: String
+        let props: [Prop]
+    }
+
+    /// The slate grouped by game (day, then matchup), players alphabetical inside a game.
+    var games: [Game] {
+        let groups = Dictionary(grouping: props) { p -> String in
+            let pair = [p.team ?? "", p.opponent ?? ""].sorted().joined(separator: "|")
+            return "\(p.gameday ?? "")#\(pair)"
+        }
+        return groups.keys.sorted().map { key in
+            let ps = groups[key]!.sorted { ($0.player, $0.stat) < ($1.player, $1.stat) }
+            let first = ps[0]
+            let teams = [first.team, first.opponent].compactMap { $0 }.sorted()
+            let title = teams.count == 2 ? "\(teams[0]) vs \(teams[1]) · \(first.dayLabel)" : "Props"
+            return Game(key: key, title: title, props: ps)
+        }
+    }
 }
 
+/// Three peer tabs, each with its own navigation stack (Apple HIG; ADR-0008).
 struct ContentView: View {
     @EnvironmentObject var store: SnapshotStore
 
     var body: some View {
-        NavigationView {
-            PropListView()
-                .navigationTitle("Prop Desk")
+        TabView {
+            NavigationStack { ThisWeekView() }
+                .tabItem { Label("This Week", systemImage: "calendar") }
+            NavigationStack { SearchView() }
+                .tabItem { Label("Search", systemImage: "magnifyingglass") }
+            NavigationStack { MethodView() }
+                .tabItem { Label("Method", systemImage: "info.circle") }
         }
     }
 }

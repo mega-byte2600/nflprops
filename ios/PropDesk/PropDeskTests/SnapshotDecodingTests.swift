@@ -98,4 +98,39 @@ final class SnapshotDecodingTests: XCTestCase {
         XCTAssertEqual(store.trust, .verified(keyId: Self.testKeyId))
         XCTAssertEqual(store.props.count, 3)
     }
+
+    // MARK: I4 (ADR-0008)
+
+    private func prop(_ q: [Double], line: Double, p: Double?) -> Prop {
+        Prop(player: "A", team: "KC", opponent: "LV", gameday: "2026-12-06", stat: "rushing_yards",
+             line: line, lineSource: "illustrative:x", lineAsOf: "2026-12-01", pOver: p, mean: 50,
+             median: 50, q10: q.first ?? 0, q90: q.last ?? 0, quantiles20: q, edge: nil,
+             label: "decision-grade", labelReason: nil)
+    }
+
+    func testDotplotSpeaksTheSameCountItDraws() {
+        let q = (0..<20).map { Double($0) * 10 }          // 0...190
+        let pr = prop(q, line: 95.5, p: 0.5)
+        XCTAssertEqual(pr.dotsOver, 10)
+        let plot = QuantileDotplot(quantiles: q, line: 95.5)
+        XCTAssertTrue(plot.accessibilitySummary.hasPrefix("Twenty likely outcomes: 10 are over the line of 95.5."),
+                      plot.accessibilitySummary)
+    }
+
+    func testNoProbabilityMeansNoNaturalFrequency() {
+        let pr = prop(Array(repeating: 1, count: 20), line: 0.5, p: nil)
+        XCTAssertNil(pr.overInTwenty)
+        XCTAssertEqual(pr.pOverPercent, "Not shown")
+    }
+
+    func testSlateIsGroupedByGameNotRankedByProbability() {
+        let url = Bundle(for: Self.self).url(forResource: "props_snapshot", withExtension: "json")
+        let store = SnapshotStore(trustedKeys: [:], allowUnsignedPreview: true, bundledURL: url)
+        let games = store.games
+        XCTAssertGreaterThan(games.count, 1)
+        XCTAssertEqual(games.map(\.key), games.map(\.key).sorted())   // day, then matchup
+        for g in games {
+            XCTAssertEqual(g.props.map(\.player), g.props.map(\.player).sorted())
+        }
+    }
 }
