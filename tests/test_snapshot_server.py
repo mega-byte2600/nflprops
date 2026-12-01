@@ -215,3 +215,33 @@ if __name__ == "__main__":   # regenerate the golden fixture deliberately
     signed.write_text(json.dumps(ss.make_envelope(_golden_payload(), _test_vector_key(), False),
                                  indent=1) + "\n")
     print("wrote", signed)
+
+
+def test_v2_snapshot_applies_audit_labels_and_never_an_edge():
+    """S5: labels and parameters come from the audit file; slate = next unplayed week."""
+    import numpy as np
+    rows = []
+    for pid, team in (("a", "KC"), ("b", "LV")):
+        for season in (2025, 2026):
+            for w in range(1, 13):
+                rows.append({"player_id": pid, "player_display_name": pid.upper(),
+                             "position": "WR", "season": season, "week": w,
+                             "season_type": "REG", "recent_team": team,
+                             "receiving_yards": 40.0 + 5 * (w % 4)})
+    weeks = pd.DataFrame(rows)
+    games = pd.DataFrame({
+        "season": [2026, 2026], "week": [12, 13], "home_team": ["KC", "KC"],
+        "away_team": ["LV", "LV"], "spread_line": [3.0, 2.5], "total_line": [44.0, 45.5],
+        "gameday": ["2026-11-29", "2026-12-06"], "home_score": [21.0, np.nan]})
+    audit = {"as_of": "2026-11-27", "stats": [{
+        "stat": "receiving_yards", "label": "modest edge", "gate": "PASS",
+        "params": {"h": 8, "k": 2, "beta": 0.5, "nu": None, "disp": 2.0,
+                   "platt_a": 0.0, "platt_b": 1.0}}]}
+    snap = ss.build_snapshot_v2(weeks, games, audit)
+    assert snap["schema_version"] == "2.1" and snap["audit_as_of"] == "2026-11-27"
+    assert {p["player"] for p in snap["props"]} == {"A", "B"}
+    for p in snap["props"]:
+        assert p["gameday"] == "2026-12-06"            # the next unplayed week only
+        assert p["label"] == "modest edge" and p["edge"] is None
+        assert p["line_source"].startswith("illustrative:")
+        assert p["q10"] <= p["median"] <= p["q90"] and len(p["quantiles20"]) == 20

@@ -89,3 +89,30 @@ def test_effective_sample_size_is_exact_kish():
     n = 23
     w = r ** np.arange(n)
     assert abs(f.n_eff.iloc[n] - w.sum() ** 2 / (w ** 2).sum()) < 1e-9
+
+
+def test_next_game_pricing_excludes_inactive_players():
+    """Regression (2026-12-01): a player whose last career game was years ago for a slate
+    team must not be priced. Only players active in the current season are eligible."""
+    rows = []
+    for season, pid in ((2007, "retired"), (2026, "active")):
+        for w in range(1, 13):
+            rows.append({"player_id": pid, "player_display_name": pid, "position": "RB",
+                         "season": season, "week": w, "season_type": "REG",
+                         "recent_team": "KC", "rushing_tds": float(w % 3 == 0)})
+    for season in (2006, 2025):                      # previous-season position priors
+        for w in range(1, 13):
+            rows.append({"player_id": f"prior{season}", "player_display_name": "p",
+                         "position": "RB", "season": season, "week": w, "season_type": "REG",
+                         "recent_team": "NE", "rushing_tds": float(w % 2 == 0)})
+    weeks = pd.DataFrame(rows)
+    games = pd.DataFrame({"season": [2026], "week": [13], "home_team": ["KC"],
+                          "away_team": ["LV"], "spread_line": [3.0], "total_line": [45.0],
+                          "gameday": ["2026-12-06"], "home_score": [np.nan]})
+    implied = S.implied_team_totals(games)
+    cfg = {"params": P.Params(h=8, k=2, beta=1.0), "disp": float("nan"), "nu": 4.0,
+           "platt": lambda p: p}
+    out = P.price_next_games(weeks, implied, games, "rushing_tds", cfg)
+    assert set(out.player_id) == {"active"}
+    q = out.iloc[0]["q20"]
+    assert len(q) == 20 and q == sorted(q)
