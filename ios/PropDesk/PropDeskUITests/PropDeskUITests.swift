@@ -66,10 +66,19 @@ final class PropDeskUITests: XCTestCase {
         }
     }
 
+    /// Audit a screen only once it has finished appearing. Auditing mid-transition measured
+    /// the previous screen's text against the incoming one (I4 run 4: detail flagged LIST rows).
+    private func settle(_ app: XCUIApplication, until element: XCUIElement) {
+        XCTAssertTrue(element.waitForExistence(timeout: 10), "screen did not appear")
+        let still = expectation(description: "transition finished")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { still.fulfill() }
+        wait(for: [still], timeout: 5)
+    }
+
     func testAccessibilityAuditListScreen() throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("performAccessibilityAudit needs iOS 17") }
         let app = launch(contentSize: nil)
-        XCTAssertTrue(app.navigationBars["This Week"].waitForExistence(timeout: 10))
+        settle(app, until: app.cells.firstMatch)
         try audit(app)
     }
 
@@ -78,6 +87,7 @@ final class PropDeskUITests: XCTestCase {
         let app = launch(contentSize: nil)
         XCTAssertTrue(app.tabBars.buttons["Method"].waitForExistence(timeout: 10))
         app.tabBars.buttons["Method"].tap()
+        settle(app, until: app.staticTexts["Data through"])
         try audit(app)
     }
 
@@ -86,6 +96,8 @@ final class PropDeskUITests: XCTestCase {
         let app = launch(contentSize: nil)
         XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10))
         app.cells.firstMatch.tap()
+        let howSure = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'How sure'")).firstMatch
+        settle(app, until: howSure)
         try audit(app)
     }
 }
