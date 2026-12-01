@@ -1,5 +1,4 @@
 """Tests for the iOS backend snapshot server (honest keyless prop pricing)."""
-import json
 
 import pandas as pd
 
@@ -60,13 +59,69 @@ def test_snapshot_skips_unresolved_player_silently():
     assert "WR0" in names
 
 
-def test_snapshot_signing_roundtrip():
-    import hashlib
-    import hmac
-    body = json.dumps({"a": 1, "b": [2, 3]}, sort_keys=True).encode()
-    secret = "test-secret"
-    sig = ss._hmac_hex(body, secret)
-    want = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-    assert sig == want
-    # wrong secret must NOT verify
-    assert sig != hmac.new(b"wrong", body, hashlib.sha256).hexdigest()
+def test_signed_envelope_verifies_over_exact_bytes():
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from ios.backend import signing
+    key = Ed25519PrivateKey.generate()                 # test-only, never stored
+    snap = {"schema_version": "1.0", "props": [{"p_over": 0.4321, "player": "WR0/é"}]}
+    env = ss.make_envelope(snap, key, unsigned=False)
+    trusted = {signing.key_id(key): signing.public_raw(key)}
+    assert signing.verify_envelope(env, trusted) == snap
+    assert set(env) == {"alg", "key_id", "payload_b64", "sig_b64"}
+
+
+def test_tampered_payload_or_signature_is_rejected():
+    import base64
+
+    import pytest
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from ios.backend import signing
+    key = Ed25519PrivateKey.generate()
+    env = ss.make_envelope({"props": [{"p_over": 0.4}]}, key, unsigned=False)
+    trusted = {signing.key_id(key): signing.public_raw(key)}
+    body = bytearray(base64.b64decode(env["payload_b64"]))
+    body[-3] ^= 0x01                                   # flip one bit of the payload
+    bad = dict(env, payload_b64=base64.b64encode(bytes(body)).decode())
+    with pytest.raises(signing.SigningError, match="BAD_SIGNATURE"):
+        signing.verify_envelope(bad, trusted)
+    other = Ed25519PrivateKey.generate()               # right key_id, wrong key
+    forged = dict(env, sig_b64=base64.b64encode(other.sign(base64.b64decode(env["payload_b64"]))).decode())
+    with pytest.raises(signing.SigningError, match="BAD_SIGNATURE"):
+        signing.verify_envelope(forged, trusted)
+
+
+def test_unknown_key_id_and_unsigned_are_rejected():
+    import pytest
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from ios.backend import signing
+    key = Ed25519PrivateKey.generate()
+    env = ss.make_envelope({"props": []}, key, unsigned=False)
+    with pytest.raises(signing.SigningError, match="UNKNOWN_KEY_ID"):
+        signing.verify_envelope(env, {"0000000000000000": signing.public_raw(key)})
+    dev = ss.make_envelope({"props": []}, None, unsigned=True)
+    assert dev["unsigned"] is True and dev["sig_b64"] is None
+    with pytest.raises(signing.SigningError, match="UNSIGNED"):
+        signing.verify_envelope(dev, {signing.key_id(key): signing.public_raw(key)})
+
+
+def test_no_key_fails_closed_unless_unsigned_is_explicit():
+    import pytest
+
+    from ios.backend import signing
+    with pytest.raises(signing.SigningError):
+        ss.make_envelope({"props": []}, None, unsigned=False)
+
+
+def test_key_loader_rejects_bad_material_without_echoing_it(monkeypatch):
+    import pytest
+
+    from ios.backend import signing
+    monkeypatch.setenv("PROPDESK_TEST_KEY", "not-base64-secret-value")
+    with pytest.raises(signing.SigningError) as exc:
+        signing.load_private_key("PROPDESK_TEST_KEY")
+    assert "not-base64-secret-value" not in str(exc.value)
+    monkeypatch.delenv("PROPDESK_TEST_KEY")
+    assert signing.load_private_key("PROPDESK_TEST_KEY") is None
