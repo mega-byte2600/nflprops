@@ -273,6 +273,7 @@ def test_v2_failing_stat_has_null_p_over_and_partial_week_is_not_claimed():
     assert snap["data_as_of"] == {"season": 2026, "week": 11}
     assert snap["props"] and all(p["p_over"] is None for p in snap["props"])
     assert "assumes the player plays" in snap["honesty"]
+    assert "week 12 is not included" in snap["data_gap_note"]
 
 
 def test_v2_prices_traded_player_on_current_team_and_skips_unlisted():
