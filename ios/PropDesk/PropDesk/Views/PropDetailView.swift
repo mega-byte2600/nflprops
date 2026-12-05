@@ -47,6 +47,7 @@ struct PropDetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Model probability \(prop.pOverPercent)")
                     .font(.subheadline).foregroundColor(.readableSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel("Model probability \(prop.pOverPercent.replacingOccurrences(of: "%", with: " percent"))")
             }
         } else {
