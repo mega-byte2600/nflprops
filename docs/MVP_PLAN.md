@@ -22,7 +22,7 @@ An item is done only when its acceptance criteria are shown by command output in
 | S4 | Held-out calibration map (isotonic, or beta for small samples), fit on season t−1 and tested on t | S3 | Rolling-origin audit (test 2023, then 2024): at least 2 stats gate PASS; `docs/audit/latest.json` committed | done |
 | S6 | Usage prior from free `snap_counts` and `ff_opportunity` (CarpeDATA onboard first) | S4 | `model_v2_eval.py`: Brier skill improves beyond the 2024–26 CI of v2 for at least 2 stats; `/stat-rigor review` APPROVE | todo |
 | S7 | Availability from free `injuries` (Out/Doubtful players excluded; Questionable adjusts) | S4 | Audit shows no worse calibration; fewer predictions for players who did not play | todo |
-| S5 | The snapshot uses projection v2 and carries per-stat gate results; `p_over` is null for failing stats, which are marked `experimental` | S4, B2 | pytest: a failing stat has a null `p_over` in the snapshot | review |
+| S5 | The snapshot uses projection v2 and carries per-stat gate results; `p_over` is null for failing stats, which are marked `experimental` | S4, B2 | pytest: a failing stat has a null `p_over` in the snapshot | done |
 
 ## M1b: data (CarpeDATA)
 | ID | Item | Depends | Acceptance | Status |
@@ -44,7 +44,7 @@ An item is done only when its acceptance criteria are shown by command output in
 | I1 | `project.yml`: resources (`Assets.xcassets` + 1024 `AppIcon`, bundled snapshot, `PrivacyInfo.xcprivacy`) and a `PropDeskTests` target | O1 | `mvp_gate.py` iOS rows pass | done |
 | I2 | macOS CI job: `xcodegen` + `xcodebuild build test` on a simulator, unsigned | I1 | The job is green on the PR | done |
 | I3 | Swift Ed25519 verification (CryptoKit) with the public key only; reject unknown MAJOR; fetch a newer snapshot and cache the last verified one | B2, I2 | XCTest: the golden file verifies; tampered, unknown `key_id` and unknown MAJOR fail | done |
-| I4 | UI per ADR-0005 and ADR-0008: three tabs (This Week by game, Search, Method), natural-frequency answer, 20-dot quantile dotplot, line-source label, experimental label, Method screen (calibration table, nflverse CC-BY-4.0 attribution, 1-800-GAMBLER) | I3, S5 | XCTest/UI test; `mvp_gate.py` copy rows pass; screenshots in the PR | todo |
+| I4 | UI per ADR-0005 and ADR-0008: three tabs (This Week by game, Search, Method), natural-frequency answer, 20-dot quantile dotplot, line-source label, experimental label, Method screen (calibration table, nflverse CC-BY-4.0 attribution, 1-800-GAMBLER) | I3, S5 | XCTest/UI test; `mvp_gate.py` copy rows pass; screenshots in the PR | review |
 | I6 | XCUITest screenshots (default and AX5, light and dark) as CI artifacts, plus the accessibility audit test | I2 | Artifacts on the PR; the audit test passes | review |
 | U1 | `/ios-ux review` of all four screens; no severity 3–4 issues | I4, I6 | The review table is posted on the PR | todo |
 | U2 | First 5-tester TestFlight round (`/ios-ux test`): SUS ≥ 75, task success ≥ 90%, comprehension ≥ 80% | R2 | The findings doc is in `docs/ux/` | owner |
@@ -55,3 +55,11 @@ An item is done only when its acceptance criteria are shown by command output in
 |---|---|---|---|---|
 | R1 | README and docs: replace the "honest negative" table with the audited numbers (`/stat-rigor claim`) | S4 | Every number in the README reproduces from a command | todo |
 | R2 | Release candidate: build number bump, `ios/RELEASE_NOTES.md`, App Review notes; the owner archives and uploads to internal TestFlight | all, O2 | `mvp_gate.py` exits 0; the owner confirms build 1 is in TestFlight | todo |
+
+## M5: best-in-class probabilistic engine after the MVP
+
+The controlled research and promotion program is defined in ADR-0009 and
+`docs/BEST_IN_CLASS_PROGRAM.md`. The first executable increment is a
+semi-Markov opportunity model evaluated against projection v2 on an untouched
+season. It cannot affect an app probability until its market-specific Brier,
+CRPS, calibration, coverage, and sample-size gates pass.
