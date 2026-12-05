@@ -61,7 +61,9 @@ struct MethodView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
         }
-        .padding(.bottom, 96)
+        // Method has dense, multi-line footnotes; reserve the full iOS 26 glass-and-shadow
+        // footprint so the last visible lines are never dimmed beneath it.
+        .padding(.bottom, 180)
         .navigationTitle("Method")
     }
 }
