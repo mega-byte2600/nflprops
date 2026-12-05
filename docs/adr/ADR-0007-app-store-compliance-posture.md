@@ -1,6 +1,6 @@
 # ADR-0007: App Store and content compliance posture
 
-Status: Proposed (2026-11-27). Re-verify each point against Apple's current App Review
+Status: Accepted (2026-12-05, owner release-recovery direction). Re-verify each point against Apple's current App Review
 Guidelines and App Store Connect help before the first external TestFlight build; Apple
 revises them often.
 

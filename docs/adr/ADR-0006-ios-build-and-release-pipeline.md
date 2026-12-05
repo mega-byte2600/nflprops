@@ -1,6 +1,6 @@
 # ADR-0006: iOS build verification in CI; the owner archives and uploads
 
-Status: Proposed (2026-11-27)
+Status: Accepted (2026-12-05, owner release-recovery direction)
 
 ## Context
 Agents run in Linux containers and the dev Mac has only Command Line Tools, so nothing has ever

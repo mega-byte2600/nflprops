@@ -1,6 +1,6 @@
 # ADR-0005: MVP scope for TestFlight
 
-Status: Proposed (2026-11-27)
+Status: Accepted (2026-12-05, owner release-recovery direction)
 
 ## Riskiest assumption the MVP tests
 That people find **calibrated, honestly labelled prop distributions** useful enough to come

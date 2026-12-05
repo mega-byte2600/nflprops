@@ -1,6 +1,6 @@
 # ADR-0001: Thin iOS client over a server-precomputed snapshot
 
-Status: Proposed (2026-11-27)
+Status: Accepted (2026-12-05, owner release-recovery direction)
 
 ## Context
 The engine runs Monte Carlo with copula dependence (20k draws per prop) on a 33 MB dataset. Doing

@@ -1,6 +1,6 @@
 # ADR-0003: Statistical validity standard and the calibration gate
 
-Status: Proposed (2026-11-27). Owner: the Statistician lane (`/stat-rigor`).
+Status: Accepted (2026-12-05, owner release-recovery direction). Owner: the Statistician lane (`/stat-rigor`).
 
 ## Context: the 2026-11-27 audit
 The README's headline result says "raw per-player fits are not calibrated" (mean-u 0.34–0.78).
