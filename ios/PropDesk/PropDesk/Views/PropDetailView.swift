@@ -15,12 +15,13 @@ struct PropDetailView: View {
                 trust
                 context
                 Text("A distribution, not a pick. It assumes \(prop.player) plays. See the Method tab for how this works.")
-                    .font(.footnote).foregroundColor(.secondary)
+                    .font(.footnote).foregroundColor(.readableSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding()
         }
         .navigationTitle(prop.statLabel)
+        .accessibilityIdentifier("prop-detail-screen")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)       // detail gets the full screen (pushed view)
     }
@@ -30,10 +31,10 @@ struct PropDetailView: View {
             Text(prop.player).font(.title2).bold()
             if prop.team != nil {
                 Text("\(prop.matchup) · \(prop.dayLabel)")
-                    .font(.subheadline).foregroundColor(.secondary)
+                    .font(.subheadline).foregroundColor(.readableSecondary)
             }
             Text("Line \(String(format: "%.1f", prop.line)) \(prop.statLabel)\(prop.isIllustrativeLine ? " · illustrative, not a sportsbook line" : "")")
-                .font(.subheadline).foregroundColor(.secondary)
+                .font(.subheadline).foregroundColor(.readableSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -45,14 +46,14 @@ struct PropDetailView: View {
                     .font(.title3).bold()
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Model probability \(prop.pOverPercent)")
-                    .font(.subheadline).foregroundColor(.secondary)
+                    .font(.subheadline).foregroundColor(.readableSecondary)
                     .accessibilityLabel("Model probability \(prop.pOverPercent.replacingOccurrences(of: "%", with: " percent"))")
             }
         } else {
             VStack(alignment: .leading, spacing: 4) {
                 Text("No probability shown").font(.title3).bold()
                 Text("This stat has not passed the calibration check yet. The picture below shows the likely range only.")
-                    .font(.subheadline).foregroundColor(.secondary)
+                    .font(.subheadline).foregroundColor(.readableSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -62,7 +63,7 @@ struct PropDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             QuantileDotplot(quantiles: prop.quantiles20, line: prop.line)
             Text("Each dot is 1 of 20 likely outcomes. Filled dots are over the line; hollow dots are not. \(prop.dotsOver) of 20 are over.")
-                .font(.footnote).foregroundColor(.secondary)
+                .font(.footnote).foregroundColor(.readableSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -71,7 +72,7 @@ struct PropDetailView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("How sure: \(prop.label)").font(.headline)
             if let reason = prop.labelReason {
-                Text(reason).font(.footnote).foregroundColor(.secondary)
+                Text(reason).font(.footnote).foregroundColor(.readableSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -87,7 +88,7 @@ struct PropDetailView: View {
 
     private func row(_ label: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(label).font(.subheadline).foregroundColor(.secondary)
+            Text(label).font(.subheadline).foregroundColor(.readableSecondary)
             Spacer(minLength: 8)
             Text(value).font(.subheadline).bold().multilineTextAlignment(.trailing)
         }
