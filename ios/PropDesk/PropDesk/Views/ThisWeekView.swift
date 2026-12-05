@@ -39,12 +39,12 @@ struct StatusLine: View {
         HStack(spacing: 6) {
             if let p = store.payload { Text(p.dataAsOf.display) }
             if store.trust == .unsignedPreview {
-                Text("· Unsigned preview").foregroundColor(.orange)
+                Text("· Unsigned preview").foregroundColor(.readableAttention)
             }
             Spacer()
         }
         .font(.footnote)
-        .foregroundColor(.secondary)
+        .foregroundColor(.readableSecondary)
         .padding(.horizontal)
         .padding(.vertical, 6)
         .accessibilityElement(children: .combine)
@@ -58,7 +58,7 @@ struct StateMessage: View {
     var body: some View {
         VStack(spacing: 8) {
             Text(title).font(.headline)
-            Text(detail).font(.footnote).foregroundColor(.secondary)
+            Text(detail).font(.footnote).foregroundColor(.readableSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -75,7 +75,7 @@ struct PropRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(prop.player).font(.headline)
             Text("Over \(String(format: "%.1f", prop.line)) \(prop.statLabel)")
-                .font(.subheadline).foregroundColor(.secondary)
+                .font(.subheadline).foregroundColor(.readableSecondary)
             if let n = prop.overInTwenty {
                 Text("About \(n) in 20 games go over")
                     .font(.body).bold()
@@ -87,10 +87,10 @@ struct PropRow: View {
             }
             HStack(spacing: 8) {
                 if prop.isIllustrativeLine {
-                    Text("Illustrative line").font(.caption).foregroundColor(.secondary)
+                    Text("Illustrative line").font(.caption).foregroundColor(.readableSecondary)
                 }
                 Text(prop.label.capitalized).font(.caption)
-                    .foregroundColor(prop.isExperimental ? .orange : .secondary)
+                    .foregroundColor(prop.isExperimental ? .readableAttention : .readableSecondary)
             }
         }
         .padding(.vertical, 4)
