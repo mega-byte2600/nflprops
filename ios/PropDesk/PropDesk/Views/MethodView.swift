@@ -26,7 +26,7 @@ struct MethodView: View {
                     if let p = store.payload {
                         Fact("Data through", "\(p.dataAsOf.season) week \(p.dataAsOf.week)")
                         if let gap = p.dataGapNote {
-                            Text(gap).font(.footnote).foregroundColor(.orange)
+                            Text(gap).font(.footnote).foregroundColor(.readableAttention)
                         }
                         Fact("Snapshot made", Readable.date(p.generatedUtc))
                         if let audit = p.auditAsOf { Fact("Calibration audit", Readable.date(audit)) }
@@ -40,7 +40,7 @@ struct MethodView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(stat): \(label)").font(.subheadline).bold()
                             if let r = reason {
-                                Text(r).font(.footnote).foregroundColor(.secondary)
+                                Text(r).font(.footnote).foregroundColor(.readableSecondary)
                             }
                         }
                     }
@@ -92,7 +92,7 @@ struct Fact: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.subheadline).foregroundColor(.secondary)
+            Text(label).font(.subheadline).foregroundColor(.readableSecondary)
             Text(value).font(.body)
         }
         .accessibilityElement(children: .combine)
