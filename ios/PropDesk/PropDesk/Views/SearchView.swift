@@ -15,6 +15,7 @@ struct SearchView: View {
         List(players, id: \.self) { name in
             NavigationLink(value: PlayerRef(name: name)) { Text(name) }
         }
+        .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 72) }
         .searchable(text: $query, prompt: "Player name")
         .navigationTitle("Search")
         .navigationDestination(for: PlayerRef.self) { PlayerPropsView(name: $0.name) }
@@ -31,6 +32,7 @@ struct PlayerPropsView: View {
     var body: some View {
         List(store.props.filter { $0.player == name }) { prop in
             NavigationLink(value: prop) { PropRow(prop: prop) }
+                .accessibilityIdentifier("prop-row-\(prop.id)")
         }
         .navigationTitle(name)
     }
