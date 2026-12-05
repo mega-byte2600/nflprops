@@ -19,11 +19,13 @@ struct ThisWeekView: View {
                         Section(header: Text(game.title)) {
                             ForEach(game.props) { prop in
                                 NavigationLink(value: prop) { PropRow(prop: prop) }
+                                    .accessibilityIdentifier("prop-row-\(prop.id)")
                             }
                         }
                     }
                 }
                 .listStyle(.insetGrouped)
+                .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 72) }
             }
         }
         .navigationTitle("This Week")
