@@ -96,8 +96,7 @@ final class PropDeskUITests: XCTestCase {
         let app = launch(contentSize: nil)
         XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10))
         app.cells.firstMatch.tap()
-        let howSure = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'How sure'")).firstMatch
-        settle(app, until: howSure)
+        settle(app, until: app.scrollViews["prop-detail-screen"])
         try audit(app)
     }
 }
