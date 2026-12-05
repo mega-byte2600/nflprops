@@ -161,5 +161,9 @@ struct ContentView: View {
             NavigationStack { MethodView() }
                 .tabItem { Label("Method", systemImage: "info.circle") }
         }
+        // iOS 26's floating tab bar otherwise composites over scrolling text and causes both
+        // a real readability problem and Apple's contrast audit to fail.
+        .toolbarBackground(.black, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
     }
 }
