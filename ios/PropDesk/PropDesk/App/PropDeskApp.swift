@@ -9,10 +9,13 @@ struct PropDeskApp: App {
         // The default unselected tab-item grey fails WCAG contrast on the dark bar (I4 audit).
         let bar = UITabBarAppearance()
         bar.configureWithOpaqueBackground()
+        bar.backgroundColor = .black
         let item = UITabBarItemAppearance()
-        let readable = UIColor(white: 0.78, alpha: 1)
+        let readable = UIColor(white: 0.82, alpha: 1)
         item.normal.iconColor = readable
         item.normal.titleTextAttributes = [.foregroundColor: readable]
+        item.selected.iconColor = .white
+        item.selected.titleTextAttributes = [.foregroundColor: UIColor.white]
         bar.stackedLayoutAppearance = item
         bar.inlineLayoutAppearance = item
         bar.compactInlineLayoutAppearance = item
