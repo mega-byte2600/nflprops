@@ -61,7 +61,7 @@ struct MethodView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
         }
-        .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 72) }
+        .padding(.bottom, 96)
         .navigationTitle("Method")
     }
 }
