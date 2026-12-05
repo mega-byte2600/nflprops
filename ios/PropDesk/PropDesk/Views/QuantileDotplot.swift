@@ -48,7 +48,7 @@ struct QuantileDotplot: View {
                         if dot.over {
                             Circle().fill(Color.accentColor)
                         } else {
-                            Circle().stroke(Color.secondary, lineWidth: 1.5)
+                            Circle().stroke(Color.readableSecondary, lineWidth: 2)
                         }
                     }
                     .frame(width: d, height: d)
