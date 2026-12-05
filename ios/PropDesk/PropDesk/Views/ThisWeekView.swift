@@ -25,7 +25,9 @@ struct ThisWeekView: View {
                     }
                 }
                 .listStyle(.insetGrouped)
-                .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 72) }
+                // The iOS 26 floating tab bar overlays (and dims) scroll content rather than
+                // reserving its full visual height. Keep rows outside that glass region.
+                .padding(.bottom, 96)
             }
         }
         .navigationTitle("This Week")
