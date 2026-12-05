@@ -55,3 +55,11 @@ An item is done only when its acceptance criteria are shown by command output in
 |---|---|---|---|---|
 | R1 | README and docs: replace the "honest negative" table with the audited numbers (`/stat-rigor claim`) | S4 | Every number in the README reproduces from a command | todo |
 | R2 | Release candidate: build number bump, `ios/RELEASE_NOTES.md`, App Review notes; the owner archives and uploads to internal TestFlight | all, O2 | `mvp_gate.py` exits 0; the owner confirms build 1 is in TestFlight | todo |
+
+## M5: best-in-class probabilistic engine after the MVP
+
+The controlled research and promotion program is defined in ADR-0009 and
+`docs/BEST_IN_CLASS_PROGRAM.md`. The first executable increment is a
+semi-Markov opportunity model evaluated against projection v2 on an untouched
+season. It cannot affect an app probability until its market-specific Brier,
+CRPS, calibration, coverage, and sample-size gates pass.

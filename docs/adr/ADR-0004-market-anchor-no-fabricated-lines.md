@@ -1,6 +1,6 @@
 # ADR-0004: Market anchor, with real timestamped lines or an "illustrative" label
 
-Status: Proposed (2026-11-27)
+Status: Accepted (2026-12-05, owner release-recovery direction)
 
 ## Context
 The default snapshot specs hard-code lines (for example "Justin Jefferson receiving yards
