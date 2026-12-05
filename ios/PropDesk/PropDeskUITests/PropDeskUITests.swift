@@ -94,8 +94,11 @@ final class PropDeskUITests: XCTestCase {
     func testAccessibilityAuditDetailScreen() throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("performAccessibilityAudit needs iOS 17") }
         let app = launch(contentSize: nil)
-        XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10))
-        app.cells.firstMatch.tap()
+        let firstProp = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'prop-row-'"))
+            .firstMatch
+        XCTAssertTrue(firstProp.waitForExistence(timeout: 10))
+        firstProp.tap()
         settle(app, until: app.scrollViews["prop-detail-screen"])
         try audit(app)
     }
