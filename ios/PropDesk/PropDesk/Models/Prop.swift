@@ -1,8 +1,11 @@
 import Foundation
 
 /// One priced prop from the snapshot (schema 2.x). Mirrors snapshot_server.py field-for-field.
-struct Prop: Codable, Identifiable, Equatable {
+struct Prop: Codable, Identifiable, Hashable {
     let player: String
+    let team: String?           // schema 2.1 (additive)
+    let opponent: String?
+    let gameday: String?        // "YYYY-MM-DD"
     let stat: String
     let line: Double
     let lineSource: String
@@ -17,10 +20,30 @@ struct Prop: Codable, Identifiable, Equatable {
     let label: String           // decision-grade | modest edge | experimental
     let labelReason: String?
 
-    var id: String { "\(player)-\(stat)-\(line)" }
+    var id: String { "\(player)-\(stat)-\(line)-\(gameday ?? "")" }
+
+    /// Number of the 20 quantile dots above the line (what the dotplot shows).
+    var dotsOver: Int { quantiles20.filter { $0 > line }.count }
+
+    var matchup: String {
+        guard let t = team, let o = opponent else { return "Other" }
+        return "\(t) vs \(o)"
+    }
+
+    /// "Thu, Dec 3" from "2026-12-03" (falls back to the raw string).
+    var dayLabel: String {
+        guard let g = gameday else { return "" }
+        let inFmt = DateFormatter()
+        inFmt.locale = Locale(identifier: "en_US_POSIX")
+        inFmt.dateFormat = "yyyy-MM-dd"
+        guard let d = inFmt.date(from: g) else { return g }
+        let out = DateFormatter()
+        out.setLocalizedDateFormatFromTemplate("EEE MMM d")
+        return out.string(from: d)
+    }
 
     enum CodingKeys: String, CodingKey {
-        case player, stat, line
+        case player, team, opponent, gameday, stat, line
         case lineSource = "line_source"
         case lineAsOf = "line_as_of"
         case pOver = "p_over"

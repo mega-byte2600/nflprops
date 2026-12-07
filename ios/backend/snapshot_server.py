@@ -282,7 +282,7 @@ def main() -> None:
               if args.depth_charts else None)
         fetched = datetime.fromtimestamp(os.path.getmtime(args.games), timezone.utc)
         snap = build_snapshot_v2(weeks, pd.read_csv(args.games), audit, depth_charts=dc,
-                                 lines_fetched=fetched.isoformat(timespec="minutes"))
+                                 lines_fetched=fetched.strftime("%b %-d, %Y, %H:%M UTC"))
     else:
         snap = build_snapshot(df, n=args.n, audit=audit)
     out = make_envelope(snap, key, args.unsigned)
