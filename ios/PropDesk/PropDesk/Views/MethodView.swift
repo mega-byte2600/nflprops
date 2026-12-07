@@ -35,16 +35,20 @@ struct MethodView: View {
                     // Required attribution, shown even if a snapshot omitted it (ADR-0007).
                     Text(store.payload?.attribution ?? "Data: nflverse (CC-BY-4.0)").font(.footnote)
                 }
-                Block("How sure the model is, by stat") {
-                    ForEach(statLabels, id: \.0) { stat, label, reason in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(stat): \(label)").font(.subheadline).bold()
-                            if let r = reason {
-                                Text(r).font(.footnote).foregroundColor(.readableSecondary)
+                DisclosureGroup("Calibration status by stat") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(statLabels, id: \.0) { stat, label, reason in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(stat): \(label)").font(.subheadline).bold()
+                                if let r = reason {
+                                    Text(r).font(.footnote).foregroundColor(.readableSecondary)
+                                }
                             }
                         }
                     }
+                    .padding(.top, 8)
                 }
+                .font(.headline)
                 Block("How to read it") {
                     Text(store.payload?.honesty ?? "Distributions, not picks.").font(.footnote)
                     Text("Lines marked illustrative come from the player's recent games, not a sportsbook. Prop Desk takes no bets and links to no sportsbook.")
