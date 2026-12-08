@@ -1,6 +1,6 @@
 # ADR-0002: Snapshot integrity with Ed25519 public-key signatures over exact bytes
 
-Status: Proposed (2026-11-27). Supersedes the HMAC-SHA256 design in `snapshot_server.py` and
+Status: Accepted (2026-12-05, owner release-recovery direction). Supersedes the HMAC-SHA256 design in `snapshot_server.py` and
 `SnapshotClient.swift`.
 
 ## Context
