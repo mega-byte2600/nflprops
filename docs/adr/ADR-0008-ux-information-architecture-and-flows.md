@@ -26,7 +26,7 @@ peers, push navigation for depth).
 2. **Search.** Player search (`.searchable`) leading to the player page, which lists all of
    the player's props for the week.
 3. **Method.** Plain-language method summary, calibration results per stat (from the audit),
-   data as-of, nflverse CC-BY-4.0 attribution, responsible-gambling resources (1-800-GAMBLER),
+   data as-of, nflverse CC-BY-4.0 attribution,
    and About.
 
 ## Decision: the prop detail screen (one question per region, top to bottom)

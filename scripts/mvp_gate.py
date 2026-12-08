@@ -83,7 +83,9 @@ def checks() -> list[dict]:
     add("I3", "Swift verifies Ed25519 with a public key", "Curve25519.Signing" in swift)
     low = swift.lower()
     add("I4", "nflverse CC-BY-4.0 attribution in app", "nflverse" in low and "cc-by" in low)
-    add("I4", "responsible-gambling resource in app", "1-800-gambler" in low)
+    method = _read("ios/PropDesk/PropDesk/Views/MethodView.swift").lower()
+    add("I4", "Method discloses no wagers or sportsbook links",
+        "takes no bets" in method and "links to no sportsbook" in method)
     add("I4", "line source is labelled in app", "illustrative" in low)
     add("I4", "three-tab IA (ADR-0008)", "TabView" in swift and "NavigationStack" in swift)
     add("I4", "natural-frequency answer ('in 20')", "in 20" in low)

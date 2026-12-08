@@ -12,8 +12,7 @@ research a weekly slate more effectively.
   20-dot predictive distribution.
 - Only markets that pass the documented calibration gate receive a probability.
   Other markets are visibly experimental.
-- Method explains the model, limitations, nflverse attribution, and responsible
-  gambling resources.
+- Method explains the model, limitations, and nflverse attribution.
 - Signed snapshots use Ed25519 verification. Release builds reject unsigned,
   tampered, unknown-key, and incompatible-schema data.
 - The app works offline from its last verified bundled or cached snapshot.

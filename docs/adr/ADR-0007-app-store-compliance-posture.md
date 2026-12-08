@@ -12,8 +12,8 @@ revises them often.
 2. **Age rating.** Answer the questionnaire truthfully for gambling-related content; expect
    the highest age band. Do not under-declare.
 3. **Copy rules.** No "lock", "guaranteed", "can't lose", "risk-free" or "sure thing". Every
-   probability is labelled as a model estimate. Responsible-gambling resources (1-800-GAMBLER)
-   are on the method screen. A copy lint enforces the banned words (`mvp_gate.py`).
+   probability is labelled as a model estimate. A copy lint enforces the banned words
+   (`mvp_gate.py`). The internal beta omits the hotline at the owner's direction.
 4. **Data and IP.** nflverse data is CC-BY-4.0, attributed in-app. No NFL or team logos, marks
    or official imagery; player names appear as factual references only.
 5. **Privacy.** No tracking, no third-party SDKs, and no personal data collected. The privacy
@@ -22,6 +22,6 @@ revises them often.
    does. Start internal.
 
 ## Verification
-`mvp_gate.py` checks the banned-copy lint, the attribution string, the responsible-gambling
-string and the privacy manifest. The owner confirms the age-rating answers and the review notes
+`mvp_gate.py` checks the banned-copy lint, the attribution string, the analysis-only notice,
+and the privacy manifest. The owner confirms the age-rating answers and the review notes
 at upload.

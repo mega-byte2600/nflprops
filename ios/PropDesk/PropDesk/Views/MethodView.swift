@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Tab 3. "Can I trust this, and how fresh is it?" Method, limits, credit and help.
+/// Tab 3. "Can I trust this, and how fresh is it?" Method, limits and credit.
 struct MethodView: View {
     @EnvironmentObject var store: SnapshotStore
 
@@ -53,9 +53,6 @@ struct MethodView: View {
                     Text(store.payload?.honesty ?? "Distributions, not picks.").font(.footnote)
                     Text("Lines marked illustrative come from the player's recent games, not a sportsbook. Prop Desk takes no bets and links to no sportsbook.")
                         .font(.footnote)
-                }
-                Block("Help") {
-                    Text("Gambling problem? Call 1-800-GAMBLER.").font(.footnote)
                 }
                 Block("About") {
                     Fact("Product", "Prop Desk (NFL)")
